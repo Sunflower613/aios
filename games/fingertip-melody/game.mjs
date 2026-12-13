@@ -208,20 +208,8 @@ function prepare() {
   start = 0;
   end = transport.duration;
   let notes = chart.filter(note => note.time >= start && note.time < end);
-  partialChart = alignment.lines.some(line => line.practiceOnly);
-  if (mode === 'score' && partialChart) {
-    if (!$('timing-note').textContent.includes('待校准句跳过计分')) $('timing-note').textContent += ' · 待校准句跳过计分';
-    const scored = notes.filter(note => !alignment.lines[note.line]?.practiceOnly);
-    if (scored.length) {
-      notes = scored;
-      $('transport-status').title = '低置信歌词仅在节奏模式显示';
-    } else {
-      mode = pendingMode = 'rhythm';
-      $('mode-title').textContent = '跟拍练习';
-      $('mode-help').textContent = '本曲字点需要听校，可依次跟拍歌词。';
-      $('offset').disabled = true;
-    }
-  }
+  // 待校准（practiceOnly）只是制谱页里的提醒，不再从计分模式里剔除：所有字点照常演奏与计分。
+  partialChart = false;
   if (!notes.length && !['listen', 'chart'].includes(mode)) mode = pendingMode = 'listen';
   round = mode === 'rhythm' ? new RhythmRound(notes) : new Round(notes, .24);
   transport.seek(start);

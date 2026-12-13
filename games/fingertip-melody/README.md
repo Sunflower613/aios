@@ -36,7 +36,7 @@ node games/fingertip-melody/scripts/server.mjs
 
 默认使用 `--backend lite`。中文 Zipformer-small INT8 模型通过 ONNX Runtime 运行，将已知汉字编码为 byte-BPE，按 CTC 路径强制对齐。LRC 句首向前搜索 700ms，句尾留 500ms 余量。音频解码到临时磁盘文件，逐句计算，不导入 PyTorch、WhisperX、SOFA 或 librosa。模型在安装时下载并校验 SHA-256，请求时不下载。
 
-句尾从最后一个识别帧继续追踪相近频谱和连续能量，遇到持续 120ms 的衰减停止，最长额外搜索 12 秒，并以下一句实际起点为界。无法确认收音时保留 `tailReview`。弱可信句保留 `timingReview`；极低置信或无法对齐的句子标记 `practiceOnly`，计分模式跳过，节奏模式允许练习。无法拆字的句子仅保留一个整句提示点。部分谱面的纪录与完整谱面分开存储。
+句尾从最后一个识别帧继续追踪相近频谱和连续能量，遇到持续 120ms 的衰减停止，最长额外搜索 12 秒，并以下一句实际起点为界。无法确认收音时保留 `tailReview`。弱可信句保留 `timingReview`；极低置信或无法对齐的句子标记 `practiceOnly`，只在制谱模式把整句标黄并显示「待校准」标签；计分与节奏模式都照常演奏全部字点。无法拆字的句子仅保留一个整句提示点。部分谱面的纪录与完整谱面分开存储。
 
 可选高级制谱使用 WhisperX 3.8.6、SOFA 和 Demucs。Windows 安装脚本加 `-Advanced`，Linux 使用 `MELODY_INSTALL_ADVANCED=1`，安装时预热模型缓存。`/api/melody/capabilities` 检查当前服务器的 Python 依赖、源码和完整模型缓存，结果缓存一分钟。检测通过时首页出现“制谱设置 / 开启高级制谱”，默认关闭，选择保存在当前浏览器；仅影响之后普通 LRC 的导入、下载。可用 `MELODY_DISABLE_ADVANCED=1` 强制隐藏。该探测针对本项目配置的本地 Python worker。CLI 可指定 `--backend whisperx`。
 

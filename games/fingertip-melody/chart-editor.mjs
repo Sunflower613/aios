@@ -79,9 +79,10 @@ export async function mountChartEditor() {
   function render() {
     const container = $('.studio-words'); container.replaceChildren();
     lines.forEach((line,lineIndex) => {
-      const row = document.createElement('div'); row.className='studio-phrase';
+      const row = document.createElement('div'); row.className='studio-phrase'+(line.practiceOnly?' review':'');
       const select = document.createElement('button'); select.className='phrase-select'; select.textContent=String(lineIndex+1); select.title='选择这一句'; select.setAttribute('aria-label',`选择第 ${lineIndex+1} 句`);
       select.onclick=() => { const i=tokens.findIndex(token=>token.line===lineIndex); if(i>=0)selectWord(i); }; row.append(select);
+      if(line.practiceOnly){const tag=document.createElement('span');tag.className='review-tag';tag.textContent='待校准';tag.title='自动对齐标记为待校准；计分模式仍会照常演奏这些字';row.append(tag);}
       tokens.forEach((token,i) => { if(token.line!==lineIndex)return; const button=document.createElement('button'); button.textContent=token.char; button.className=(words[i]?'recorded ':'')+(i===cursor?'next':''); button.title=`第 ${i+1} 字：${token.char}`; button.onclick=()=>selectWord(i); row.append(button); });
       container.append(row);
     });
@@ -177,7 +178,7 @@ export async function mountChartEditor() {
     const record=await chartVersions(song),container=$('.chart-list');container.replaceChildren();
     for(const version of record.charts || []){
       const row=document.createElement('div');row.className='chart-version';const input=document.createElement('input');input.value=version.name;input.maxLength=60;input.setAttribute('aria-label','谱面名称');row.append(input);
-      const info=document.createElement('small');info.textContent=`${version.chart.words.length} 字${version.id===record.activeChart?' · 当前演奏':''}`;row.append(info);
+      const info=document.createElement('small');const reviewCount=(version.chart.lines||[]).filter(line=>line.practiceOnly).length;info.textContent=`${version.chart.words.length} 字${reviewCount?` · ${reviewCount} 句待校准`:''}${version.id===record.activeChart?' · 当前演奏':''}`;row.append(info);
       for(const [label,action] of [['载入修改','select'],['重命名','rename'],['删除','delete']]){const button=document.createElement('button');button.setAttribute('aria-label',label);button.title=label;const paths={select:'m11 6 15 10-15 10Z',rename:'m7 24 2-7L23 3l6 6-14 14-8 1ZM18 8l6 6',delete:'M5 8h22M12 8V4h8v4M8 8l1 20h14l1-20M13 13v10M19 13v10'};button.innerHTML=`<svg viewBox="0 0 32 32"><path d="${paths[action]}"/></svg>`;button.onclick=async()=>{button.disabled=true;try{await changeChartVersion(song,action,version.id,input.value);if(action==='select'){loadChart(version.chart,version.name);$('.chart-manager').close();toast('谱面已载入，点击歌词可选择单字或句');}else await renderManager();}catch(error){toast(error.message);button.disabled=false;}};row.append(button);}
       container.append(row);
     }
