@@ -1,0 +1,20 @@
+games/bartender/bartender.html
+  h_784d76c5d0e1d4 330-352,733-759
+games/bartender/css/style.css
+  h_784d76c5d0e1d4 1304-1305
+games/bartender/js/app.js
+  h_784d76c5d0e1d4 210-216,467-499,1300-1356,3201-3202
+games/bartender/js/recipes.js
+  h_784d76c5d0e1d4 3299-3334
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.8",
+  "base_commit_sha": "fbe69f2e1e87da62fca6fac1341a30f3b38cdcb4",
+  "prompts": {},
+  "humans": {
+    "h_784d76c5d0e1d4": {
+      "author": "Sunflower <tangjiao17@h-partners.com>"
+    }
+  }
+}
