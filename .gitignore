@@ -22,3 +22,8 @@ game-api/game_data.db
 games/21dian/backend/build/accounts.json
 # 21点后端编译产物（5MB，需随 Go 源码变更重新构建）
 games/21dian/backend/build/blackjack-linux-amd64
+
+# ==== 本地 AI 规则文件（仅本地生效，不推送到远程仓库）====
+.agent/
+AGENTS.md
+GEMINI.md

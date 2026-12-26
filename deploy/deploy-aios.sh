@@ -43,7 +43,7 @@ fi
 # ---------------------------------------------------------------- 3) 同步站点
 rsync -a --delete \
   --exclude 'deploy/' \
-  --exclude '.git*' --exclude '.vscode/' --exclude '.htaccess' --exclude '.user.ini' \
+  --exclude '.git*' --exclude '.agent*' --exclude 'AGENTS.md' --exclude 'GEMINI.md' --exclude '.vscode/' --exclude '.htaccess' --exclude '.user.ini' \
   --exclude 'node_modules/' --exclude 'game-api/' --exclude '__pycache__/' --exclude '*.pyc' \
   --exclude 'games/fingertip-melody/scripts/' --exclude 'games/fingertip-melody/media/' \
   --exclude 'games/fingertip-melody/.venv/' --exclude 'games/fingertip-melody/.models/' --exclude 'games/fingertip-melody/.tools/' \
