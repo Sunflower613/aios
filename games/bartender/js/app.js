@@ -18,14 +18,26 @@
  * 8. 自动调配按钮：满分100分通关后解锁，支持单色与多层渐变自动调制
  */
 
-// 全局杯型名称与图标格式化 (支持第三章中杯、大杯、吨吨桶与前两章玻璃杯)
+// 全局杯型名称与图标格式化 (优先动态读取原料目录，兼容全部十二星座与三章杯型)
 window.formatGlassName = function(glassType) {
+    const catalogGlasses = window.INGREDIENTS_CATALOG && window.INGREDIENTS_CATALOG.glasses;
+    if (Array.isArray(catalogGlasses)) {
+        const found = catalogGlasses.find(g => g.id === glassType);
+        if (found && found.name) return found.name;
+    }
     const map = {
-        classic: "圆柱矮杯",
-        hourglass: "沙漏杯",
-        martini: "高脚杯",
+        classic: "玻璃杯",
+        flower_tea: "花茶杯",
+        fishbowl: "鱼缸杯",
+        burgundy: "勃艮第杯",
+        champagne: "香槟杯",
         sphere: "球形杯",
-        milk_carton: "牛奶盒杯",
+        martini: "高脚杯",
+        ice_goblet: "冰雕高脚杯",
+        wave_goblet: "海浪杯",
+        lantern_coupe: "星灯浅碟杯",
+        hourglass: "沙漏杯",
+        milk_carton: "牛奶杯",
         tulip: "郁金香杯",
         holy_grail: "奇迹圣杯",
         cup_medium: "中杯",
@@ -36,12 +48,24 @@ window.formatGlassName = function(glassType) {
 };
 
 window.formatGlassIcon = function(glassType) {
+    const catalogGlasses = window.INGREDIENTS_CATALOG && window.INGREDIENTS_CATALOG.glasses;
+    if (Array.isArray(catalogGlasses)) {
+        const found = catalogGlasses.find(g => g.id === glassType);
+        if (found && found.icon) return found.icon;
+    }
     const map = {
-        classic: "🥛",
-        hourglass: "⏳",
-        martini: "🍸",
+        classic: "🥃",
+        flower_tea: "🫖",
+        fishbowl: "🐟",
+        burgundy: "🍷",
+        champagne: "🥂",
         sphere: "🔮",
-        milk_carton: "🧃",
+        martini: "🍸",
+        ice_goblet: "🧊",
+        wave_goblet: "🌊",
+        lantern_coupe: "🏮",
+        hourglass: "⏳",
+        milk_carton: "🥛",
         tulip: "🌷",
         holy_grail: "🏆",
         cup_medium: "🥤",
@@ -356,7 +380,7 @@ class BartenderApp {
         // 设置长条按钮 2：打开关卡列表 (在暂停状态下打开，依然保持暂停)
         if (this.dom.btnSettingOpenLevels) {
             this.dom.btnSettingOpenLevels.addEventListener("click", () => {
-                this.closeSettingsModal();
+                this.closeSettingsModal(true);
                 this.openLevelSelect();
             });
         }
@@ -364,7 +388,7 @@ class BartenderApp {
         // 设置长条按钮 3：查阅关卡配方表 (在暂停状态下安心翻看配方，保持暂停)
         if (this.dom.btnSettingOpenRecipes) {
             this.dom.btnSettingOpenRecipes.addEventListener("click", () => {
-                this.closeSettingsModal();
+                this.closeSettingsModal(true);
                 this.openRecipeBook(this.currentLevel);
             });
         }
@@ -405,7 +429,7 @@ class BartenderApp {
                 this.triggerCupShake();
                 this.closeSettingsModal();
                 if (this.c3State && this.c3State.active) {
-                    this.startC3Gameplay();
+                    this.startC3Level(this.currentLevel);
                 } else {
                     this.resetCup(false);
                     this.initModeView();
@@ -510,7 +534,8 @@ class BartenderApp {
                             btnText: "立即前往 2-1 🍹",
                             btnClass: "btn-orange",
                             onConfirm: () => {
-                                this.currentLevel = 10;
+                                const c2First = (window.DRINK_RECIPES || []).find(r => r.chapter === 2)?.level || 13;
+                                this.currentLevel = c2First;
                                 this.selectedChapter = 2;
                                 if (this.dom.levelSelectModal) this.dom.levelSelectModal.classList.remove("active");
                                 this.initModeView();
@@ -579,8 +604,16 @@ class BartenderApp {
                 this.loadSaveData();
                 if (this.dom.c3ShopNameDisplay) this.dom.c3ShopNameDisplay.textContent = name;
                 window.soundEngine.playSparkle();
+                const isFirstOpen = Boolean(this._isFirstShopOpen);
+                this._isFirstShopOpen = false;
                 this.closeShopNameModal();
                 this.renderLevelGrid();
+
+                if (!isFirstOpen) {
+                    this.showToast(`招牌已更名为【${name}】✨`);
+                    return;
+                }
+
                 this.showNotice({
                     title: "🎉 开启【第三章：烟火与茶香】！",
                     message: `恭喜店长！【${name}】今日正式挂牌开业！\n\n已自动为您解锁开启【3-1】！9 家经典茶饮名店订单汹涌而来，小料放一次仅 10💰，祝您生意兴隆，出杯大卖！🍹`,
@@ -642,6 +675,7 @@ class BartenderApp {
                     message: `太棒了店长！今日营业总计成功接待出杯 ${completed} 单（已达标最少 ${minOrders} 单）！\n\n让我们一同查看今日的丰厚营业额与星级评价吧！📋`,
                     icon: "🎉",
                     btnText: "查看营业清单 📋",
+                    runOnDismiss: true,
                     onConfirm: () => {
                         this.finishC3Level();
                     }
@@ -765,21 +799,21 @@ class BartenderApp {
             });
         }
 
-        // 💡 统一通知提示弹窗关闭
+        // 💡 统一通知提示弹窗关闭 (区分主按钮确认与点 X/遮罩取消，防止取消时意外扣钻)
         if (this.dom.btnCloseNoticeModal) {
             this.dom.btnCloseNoticeModal.addEventListener("click", () => {
-                this.closeNotice();
+                this.closeNotice(false);
             });
         }
         if (this.dom.btnConfirmNotice) {
             this.dom.btnConfirmNotice.addEventListener("click", () => {
-                this.closeNotice();
+                this.closeNotice(true);
             });
         }
         if (this.dom.noticeModal) {
             this.dom.noticeModal.addEventListener("click", (e) => {
                 if (e.target === this.dom.noticeModal) {
-                    this.closeNotice();
+                    this.closeNotice(false);
                 }
             });
         }
@@ -1022,15 +1056,21 @@ class BartenderApp {
             const chap = recipe ? (recipe.chapter || 1) : 1;
 
             // 防御性校验：若试图进入未解锁章节，自动回退并定位至选关解锁界面
+            const allRecipes = window.DRINK_RECIPES || [];
+            const c1Recipes = allRecipes.filter(r => (r.chapter || 1) === 1);
+            const c2Recipes = allRecipes.filter(r => (r.chapter || 1) === 2);
+            const c1LastLevel = c1Recipes.length > 0 ? c1Recipes[c1Recipes.length - 1].level : 12;
+            const c2LastLevel = c2Recipes.length > 0 ? c2Recipes[c2Recipes.length - 1].level : 21;
+
             if (chap === 2 && !window.StorageManager.isChapterUnlocked(2)) {
-                this.currentLevel = 9;
+                this.currentLevel = c1LastLevel;
                 this.selectedChapter = 2;
                 this.initModeView();
                 this.openLevelSelect();
                 return;
             }
             if (chap === 3 && !window.StorageManager.isChapterUnlocked(3)) {
-                this.currentLevel = 18;
+                this.currentLevel = c2LastLevel;
                 this.selectedChapter = 3;
                 this.initModeView();
                 this.openLevelSelect();
@@ -1188,12 +1228,14 @@ class BartenderApp {
         this.dom.settingsModal.classList.add("active");
     }
 
-    closeSettingsModal() {
+    closeSettingsModal(skipResume = false) {
         if (this.dom.settingsModal) {
             this.dom.settingsModal.classList.remove("active");
             window.soundEngine.playBubble();
         }
-        this.resumeC3Timers();
+        if (!skipResume) {
+            this.resumeC3Timers();
+        }
     }
 
     // 📂 打开存档档案室管理弹窗
@@ -1293,7 +1335,8 @@ class BartenderApp {
                 // 热重载游戏状态
                 this.loadSaveData();
                 this.currentLevel = window.StorageManager.getCurrentLevel();
-                this.selectedChapter = Math.ceil(this.currentLevel / 9);
+                const loadedRecipe = this.getCurrentTargetRecipe();
+                this.selectedChapter = loadedRecipe ? (loadedRecipe.chapter || 1) : 1;
                 this.initModeView();
                 this.updateCurrencyDisplay();
                 this.updateAchievementRedDot();
@@ -2337,6 +2380,7 @@ class BartenderApp {
             }
         };
 
+        this.pauseC3Timers();
         this.dom.shopModal.classList.add("active");
     }
 
@@ -2446,7 +2490,7 @@ class BartenderApp {
     }
 
     // 💡 统一手绘风通知弹窗 (替代浏览器原生 alert)
-    showNotice({ title = "温馨提示", message = "", icon = "💡", btnText = "我知道啦 🍹", btnClass = "", onConfirm = null }) {
+    showNotice({ title = "温馨提示", message = "", icon = "💡", btnText = "我知道啦 🍹", btnClass = "", onConfirm = null, runOnDismiss = false }) {
         this.pauseC3Timers();
         window.soundEngine.playBubble();
         this.dom.noticeModalTitle.textContent = title;
@@ -2455,19 +2499,23 @@ class BartenderApp {
         this.dom.btnConfirmNotice.textContent = btnText;
         this.dom.btnConfirmNotice.className = "btn btn-primary notice-confirm-btn" + (btnClass ? " " + btnClass : "");
         this.noticeConfirmCallback = onConfirm;
+        this.noticeRunOnDismiss = Boolean(runOnDismiss);
         this.dom.noticeModal.classList.add("active");
     }
 
-    closeNotice() {
+    closeNotice(isConfirmed = false) {
         if (this.dom.noticeModal) {
             this.dom.noticeModal.classList.remove("active");
             if (this.dom.btnConfirmNotice) {
                 this.dom.btnConfirmNotice.className = "btn btn-primary notice-confirm-btn";
             }
             window.soundEngine.playBubble();
-            if (this.noticeConfirmCallback) {
-                this.noticeConfirmCallback();
-                this.noticeConfirmCallback = null;
+            const cb = this.noticeConfirmCallback;
+            const shouldRun = Boolean(cb && (isConfirmed || this.noticeRunOnDismiss));
+            this.noticeConfirmCallback = null;
+            this.noticeRunOnDismiss = false;
+            if (shouldRun) {
+                cb();
             }
         }
         this.resumeC3Timers();
@@ -2724,31 +2772,48 @@ class BartenderApp {
                     score += 10;
                 }
             } else {
-                // 目标是单色配方
-                if (this.currentDrink.liquid?.id === target.liquid.id) score += 30;
-                else if (hasAnyLiquid) score += 10;
+                // 目标是单色配方 (仅允许单层满杯目标原液获得满分，防止多层混倒或未满杯误判满分)
+                const curLayers = this.currentDrink.liquids || [];
+                const totalRatio = curLayers.reduce((sum, l) => sum + (l.ratio || 0), 0);
+                const isSingleExact = curLayers.length === 1 && curLayers[0].id === target.liquid.id && totalRatio >= 0.98;
+                if (isSingleExact || (curLayers.length === 0 && this.currentDrink.liquid?.id === target.liquid.id)) {
+                    score += 30;
+                } else if (hasAnyLiquid) {
+                    score += 10;
+                }
             }
 
-            // 3. 杯内小料匹配 (20分)
-            let itemMatch = 0;
-            target.inCupItems.forEach(it => {
-                if (this.currentDrink.inCupItems.includes(it)) itemMatch++;
-            });
-            score += target.inCupItems.length > 0 ? Math.round((itemMatch / target.inCupItems.length) * 20) : 20;
+            // 3. 杯内小料匹配 (20分，对多余错加的小料做扣分防止“全选拿满分”)
+            const targetItems = Array.isArray(target.inCupItems) ? target.inCupItems : [];
+            const curItems = Array.isArray(this.currentDrink.inCupItems) ? this.currentDrink.inCupItems : [];
+            if (targetItems.length === 0) {
+                score += curItems.length === 0 ? 20 : Math.max(0, 20 - curItems.length * 6);
+            } else {
+                let itemMatch = 0;
+                targetItems.forEach(it => {
+                    if (curItems.includes(it)) itemMatch++;
+                });
+                const extraItems = curItems.filter(it => !targetItems.includes(it)).length;
+                const rawItemScore = Math.round((itemMatch / targetItems.length) * 20) - extraItems * 5;
+                score += Math.max(0, rawItemScore);
+            }
 
             // 4. 封层奶盖匹配 (15分)
             if (this.currentDrink.foamLayer === target.foamLayer) score += 15;
 
-            // 5. 顶饰匹配 (15分)
+            // 5. 顶饰匹配 (15分，对多余错加的顶饰做扣分)
             const targetToppers = Array.isArray(target.toppers) ? target.toppers : (target.topper && target.topper !== "none" ? [target.topper] : []);
             if (targetToppers.length === 0) {
                 if (curToppers.length === 0) score += 15;
+                else score += Math.max(0, 15 - curToppers.length * 5);
             } else {
                 let matchCount = 0;
                 targetToppers.forEach(t => {
                     if (curToppers.includes(t)) matchCount++;
                 });
-                score += Math.round((matchCount / targetToppers.length) * 15);
+                const extraToppers = curToppers.filter(t => !targetToppers.includes(t)).length;
+                const rawTopperScore = Math.round((matchCount / targetToppers.length) * 15) - extraToppers * 5;
+                score += Math.max(0, rawTopperScore);
             }
 
             // 根据得分奖励金币 (满分 80，二星 50，一星 30，未达标 10)
@@ -3015,6 +3080,7 @@ class BartenderApp {
                     message: "营业时间已耗尽！让我们一同核算今天的经营收支与客人口碑吧！",
                     icon: "🛎️",
                     btnText: "查看结算清单 📋",
+                    runOnDismiss: true,
                     onConfirm: () => {
                         this.finishC3Level();
                     }
@@ -3108,6 +3174,7 @@ class BartenderApp {
                         message: "营业时间已耗尽！让我们一同核算今天的经营收支与客人口碑吧！",
                         icon: "🛎️",
                         btnText: "查看结算清单 📋",
+                        runOnDismiss: true,
                         onConfirm: () => {
                             this.finishC3Level();
                         }
@@ -3452,9 +3519,10 @@ class BartenderApp {
                 targetItems.forEach(it => {
                     if (this.currentDrink.inCupItems.includes(it)) matched++;
                 });
-                score += Math.round((matched / targetItems.length) * 20);
-                if (matched < targetItems.length) {
-                    reasons.push("小料不齐全或放错了");
+                const extraItems = this.currentDrink.inCupItems.filter(it => !targetItems.includes(it)).length;
+                score += Math.max(0, Math.round((matched / targetItems.length) * 20) - extraItems * 5);
+                if (matched < targetItems.length || extraItems > 0) {
+                    reasons.push("小料不齐全或放多了");
                 }
             }
 
@@ -3475,7 +3543,7 @@ class BartenderApp {
                 targetToppers.forEach(t => {
                     if (curToppers.includes(t)) matchCount++;
                 });
-                topperMatched = matchCount === targetToppers.length;
+                topperMatched = (matchCount === targetToppers.length && curToppers.length === targetToppers.length);
             }
             if (topperMatched) {
                 score += 10;
@@ -3534,16 +3602,21 @@ class BartenderApp {
             this.updateC3Financials();
             this.updateCurrencyDisplay();
 
-            // 扣除客人 25% 耐心
+            // 先暂停计时再扣除客人耐心，防止定时器刷新覆盖扣减值
+            this.pauseC3Timers();
             if (this.c3State.currentCustomer) {
-                this.c3State.currentCustomer.currentTime = Math.max(1, this.c3State.currentCustomer.currentTime - 7);
+                const nextTime = Math.max(1, (this.c3State.currentCustomer.currentTime || 10) - 7);
+                this.c3State.currentCustomer.currentTime = nextTime;
+                this.c3State.currentCustomer.remainMs = nextTime * 1000;
+                const ratio = nextTime / (this.c3State.currentCustomer.maxTime || 30);
+                this.updateC3PatienceBar(ratio);
             }
 
             let failMsg = `客人点的是【${target.name}】，但这杯特调不符合客人的要求！\n\n`;
             if (reasons.length > 0) {
                 failMsg += `⚠️ 原因：\n${reasons.map(r => `· ${r}`).join('\n')}\n\n`;
             }
-            failMsg += `赔偿客人 ${penalty} 💰 损失。请点击右上角【📖 本店秘籍】仔细核对杯型与配料重新调制吧！`;
+            failMsg += `赔偿客人 ${penalty} 💰 损失。请点击右侧【📖 配方】仔细核对杯型与配料重新调制吧！`;
 
             this.showNotice({
                 title: "😣 饮品做错罚款！",
@@ -3655,7 +3728,9 @@ class BartenderApp {
 
     // 开业与店铺改名弹窗
     openShopNameModal(isFirst = false) {
+        this.pauseC3Timers();
         window.soundEngine.playBubble();
+        this._isFirstShopOpen = Boolean(isFirst);
         const currentName = window.StorageManager.getShopName();
         if (this.dom.shopNameInput) this.dom.shopNameInput.value = currentName;
         if (this.dom.shopNameModal) this.dom.shopNameModal.classList.add("active");
@@ -3666,6 +3741,7 @@ class BartenderApp {
             this.dom.shopNameModal.classList.remove("active");
             window.soundEngine.playBubble();
         }
+        this.resumeC3Timers();
     }
 
     // 打开当前关卡公开配方抽屉 (正常游戏时翻看依旧计时，考验手速与熟练度)

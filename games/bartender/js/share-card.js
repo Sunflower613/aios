@@ -64,7 +64,7 @@ class ShareCardManager {
         const stars = (typeof modeData.stars === "number") ? modeData.stars : (isLevel ? 0 : 3);
         const earnedCoins = (typeof modeData.earnedCoins === "number") ? modeData.earnedCoins : 0;
 
-        // 动态计算主行动按钮文案与标题
+        // 动态计算主行动按钮文案与标题 (根据实际章节配置动态判断，避免硬编码 9/18/27)
         let nextBtnText = "调下一杯";
         let nextBtnTitle = "清空杯子调下一杯";
         const historyRecord = (isLevel && window.StorageManager) ? (window.StorageManager.getData().levelRecords[modeData.level] || null) : null;
@@ -72,18 +72,25 @@ class ShareCardManager {
         const isPass = !isLevel || score >= 60 || isHistoryPassed;
         if (isLevel) {
             const lvl = modeData.level;
+            const allRecipes = window.DRINK_RECIPES || [];
+            const c1Recipes = allRecipes.filter(r => (r.chapter || 1) === 1);
+            const c2Recipes = allRecipes.filter(r => (r.chapter || 1) === 2);
+            const c1LastLevel = c1Recipes.length > 0 ? c1Recipes[c1Recipes.length - 1].level : 12;
+            const c2LastLevel = c2Recipes.length > 0 ? c2Recipes[c2Recipes.length - 1].level : 21;
+            const totalLevels = allRecipes.length > 0 ? allRecipes.length : 30;
+
             if (!isPass) {
                 nextBtnText = "重新挑战";
                 nextBtnTitle = "得分未达及格线 (需≥60分通关)，清空杯子重新挑战本关";
-            } else if (lvl === 9) {
+            } else if (lvl === c1LastLevel) {
                 const isC2Unlocked = window.StorageManager ? window.StorageManager.isChapterUnlocked(2) : false;
                 nextBtnText = isC2Unlocked ? "进入第二章" : "解锁第2章 💎";
                 nextBtnTitle = isC2Unlocked ? "前往第二章第一关" : "消耗 300 钻石解锁开启第二章";
-            } else if (lvl === 18) {
+            } else if (lvl === c2LastLevel) {
                 const isC3Unlocked = window.StorageManager ? window.StorageManager.isChapterUnlocked(3) : false;
                 nextBtnText = isC3Unlocked ? "进入第三章" : "盘店开业第3章 🏮";
                 nextBtnTitle = isC3Unlocked ? "前往第三章连锁经营第一关" : "盘下小店开启第三章连锁经营";
-            } else if (lvl === 27 || (window.DRINK_RECIPES && lvl >= window.DRINK_RECIPES.length)) {
+            } else if (lvl >= totalLevels) {
                 nextBtnText = "圆满通关 🏆";
                 nextBtnTitle = "已通关全部关卡！";
             } else {
@@ -277,7 +284,7 @@ class ShareCardManager {
         }
 
         // 绑定按钮交互事件
-        this.bindCardActions(drinkName, subtitle, poem, score, stars, isLevel, drinkSvgHtml, titleInput, callbacks);
+        this.bindCardActions(drinkName, subtitle, poem, score, stars, isLevel, isPass, drinkSvgHtml, titleInput, callbacks);
 
         // 激活展示弹窗
         if (this.dom.modalOverlay) {
@@ -288,7 +295,7 @@ class ShareCardManager {
         }
     }
 
-    bindCardActions(drinkName, subtitle, poem, score, stars, isLevel, drinkSvgHtml, titleInput, callbacks) {
+    bindCardActions(drinkName, subtitle, poem, score, stars, isLevel, isPass, drinkSvgHtml, titleInput, callbacks) {
         const btnSave = document.getElementById("btnSaveCardImg");
         if (btnSave) {
             btnSave.addEventListener("click", () => {
@@ -335,7 +342,7 @@ class ShareCardManager {
         if (btnNext) {
             btnNext.addEventListener("click", () => {
                 this.close();
-                if (isLevel && score < 60) {
+                if (isLevel && !isPass) {
                     if (callbacks.onRetry) {
                         callbacks.onRetry();
                     } else if (callbacks.onNext) {

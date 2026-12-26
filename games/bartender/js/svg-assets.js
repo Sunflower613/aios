@@ -4,26 +4,26 @@
  * 统一采用 0 -70 240 290 的扩展 viewBox，彻底避免顶部顶饰被截断，并保证严格的渲染图层顺序
  */
 
-// 杯型物理容器几何参数 (定义各杯型盛液容器内腔实际底部、顶部及安全宽度，确保流体物理严格自适应)
+// 杯型物理容器几何参数 (精确定义各杯型盛液容器内腔底部、顶部、真实杯口宽度及底宽，确保流体/小料/奶盖/顶饰严丝合缝对齐)
 const GLASS_PHYSICS = {
-    classic: { bottom: 205, top: 30, width: 190, rimWidth: 196, bottomWidth: 190 },
-    hourglass: { bottom: 205, top: 25, width: 170, rimWidth: 192, bottomWidth: 182 },
-    martini: { bottom: 140, top: 25, width: 190, rimWidth: 196, bottomWidth: 20 },
-    sphere: { bottom: 182, top: 56, width: 140, rimWidth: 84, bottomWidth: 120 },
-    milk_carton: { bottom: 202, top: 28, width: 150, rimWidth: 150, bottomWidth: 150 },
-    tulip: { bottom: 205, top: 28, width: 160, rimWidth: 170, bottomWidth: 140 },
-    cup_medium: { bottom: 204, top: 40, width: 132, rimWidth: 132, bottomWidth: 98 },
-    cup_large: { bottom: 208, top: 20, width: 150, rimWidth: 156, bottomWidth: 136 },
-    cup_bucket: { bottom: 208, top: 32, width: 190, rimWidth: 190, bottomWidth: 160 },
-    holy_grail: { bottom: 155, top: 25, width: 170, rimWidth: 172, bottomWidth: 110 },
-    burgundy: { bottom: 140, top: 25, width: 180, rimWidth: 180, bottomWidth: 120 },
-    champagne: { bottom: 146, top: 22, width: 120, rimWidth: 64, bottomWidth: 58 },
-    flower_tea: { bottom: 158, top: 36, width: 176, rimWidth: 176, bottomWidth: 76 },
+    classic: { bottom: 206, top: 26, width: 192, rimWidth: 196, bottomWidth: 188, topScale: 1.0 },
+    hourglass: { bottom: 205, top: 25, width: 170, rimWidth: 192, bottomWidth: 182, topScale: 1.0 },
+    martini: { bottom: 142, top: 24, width: 190, rimWidth: 196, bottomWidth: 26, topScale: 1.0 },
+    sphere: { bottom: 180, top: 56, width: 138, rimWidth: 84, bottomWidth: 108, topScale: 0.86 },
+    milk_carton: { bottom: 202, top: 28, width: 150, rimWidth: 150, bottomWidth: 150, topScale: 0.94 },
+    tulip: { bottom: 205, top: 28, width: 160, rimWidth: 170, bottomWidth: 140, topScale: 0.96 },
+    cup_medium: { bottom: 204, top: 40, width: 132, rimWidth: 132, bottomWidth: 98, topScale: 0.88 },
+    cup_large: { bottom: 208, top: 20, width: 150, rimWidth: 156, bottomWidth: 136, topScale: 0.94 },
+    cup_bucket: { bottom: 208, top: 32, width: 190, rimWidth: 190, bottomWidth: 160, topScale: 1.0 },
+    holy_grail: { bottom: 155, top: 25, width: 170, rimWidth: 172, bottomWidth: 110, topScale: 0.96 },
+    burgundy: { bottom: 140, top: 24, width: 176, rimWidth: 116, bottomWidth: 116, topScale: 0.92 },
+    champagne: { bottom: 146, top: 22, width: 76, rimWidth: 74, bottomWidth: 64, topScale: 0.82 },
+    flower_tea: { bottom: 158, top: 36, width: 172, rimWidth: 176, bottomWidth: 84, topScale: 0.98 },
     // 🌟 十二星座专属全新手绘杯型物理参数
-    fishbowl: { bottom: 188, top: 48, width: 180, rimWidth: 140, bottomWidth: 110 },
-    ice_goblet: { bottom: 152, top: 26, width: 170, rimWidth: 176, bottomWidth: 90 },
-    wave_goblet: { bottom: 160, top: 30, width: 160, rimWidth: 168, bottomWidth: 110 },
-    lantern_coupe: { bottom: 146, top: 42, width: 185, rimWidth: 190, bottomWidth: 60 }
+    fishbowl: { bottom: 182, top: 48, width: 178, rimWidth: 144, bottomWidth: 118, topScale: 0.94 },
+    ice_goblet: { bottom: 152, top: 26, width: 168, rimWidth: 176, bottomWidth: 94, topScale: 0.98 },
+    wave_goblet: { bottom: 158, top: 28, width: 158, rimWidth: 168, bottomWidth: 108, topScale: 0.96 },
+    lantern_coupe: { bottom: 146, top: 40, width: 186, rimWidth: 192, bottomWidth: 74, topScale: 1.0 }
 };
 
 const SVG_ASSETS = {
@@ -107,6 +107,22 @@ const SVG_ASSETS = {
                 "blue_bubbles"
             ];
 
+            // 十二星座专属场景小料：直接接收容器几何参数 (containerBottom, containerTop, physics) 精准自适应定位，绝不被硬平移切掉
+            const adaptiveSceneItemIds = [
+                "tartan_scarf",
+                "scattered_roses",
+                "poker_and_watch",
+                "pink_seashell_coral",
+                "savanna_shadow",
+                "pine_forest_shadow",
+                "rose_petals_layer",
+                "thorn_castle",
+                "arabian_palace_tassel",
+                "ice_castle_shadow",
+                "lagoon_shell",
+                "water_lanterns_castle"
+            ];
+
             drinkData.inCupItems.forEach(itemId => {
                 const renderer = SVG_ASSETS.inCupItems[itemId];
                 if (!renderer) return;
@@ -117,6 +133,9 @@ const SVG_ASSETS = {
                 } else if (itemId === "ghost_particles") {
                     // 幽灵微光：占满整杯空间，传递杯底与杯口
                     innerItems += renderer(containerBottom, containerTop);
+                } else if (adaptiveSceneItemIds.includes(itemId)) {
+                    // 十二星座专属杯内景观/装饰：严格按当前杯型的底/顶/宽精准构图
+                    innerItems += renderer(containerBottom, containerTop, physics, glassType);
                 } else if (itemId === "jellyfish" || itemId === "lemon_slice" || itemId === "orange_slice") {
                     // 悬浮在杯身中部的小料，根据杯身高度自适应居中
                     const midYDelta = (containerBottom + containerTop) / 2 - 160;
@@ -196,11 +215,15 @@ const SVG_ASSETS = {
                 clipPathD = `M 22 20 L 110 142 A 12 12 0 0 0 130 142 L 218 20 Z`;
                 cupBodySvg = `
                     <rect x="35" y="24" width="170" height="110" fill="url(#glassReflection_${prefix})" opacity="0.4" pointer-events="none"/>
-                    <!-- 倒三角杯身与笑脸 -->
+                    <!-- 倒三角杯身与笑脸 (微上移避开杯底阿格拉巴金殿穹顶) -->
                     <g class="cup-smile-face" pointer-events="none">
-                        <circle cx="108" cy="75" r="3" fill="#1e1e1e" />
-                        <circle cx="132" cy="75" r="3" fill="#1e1e1e" />
-                        <path d="M 110 83 Q 120 91 130 83" stroke="#1e1e1e" stroke-width="3" stroke-linecap="round" fill="none" />
+                        <circle cx="108" cy="60" r="3" fill="#1e1e1e" />
+                        <circle cx="132" cy="60" r="3" fill="#1e1e1e" />
+                        <circle cx="107.2" cy="59.2" r="0.9" fill="#ffffff" opacity="0.85"/>
+                        <circle cx="131.2" cy="59.2" r="0.9" fill="#ffffff" opacity="0.85"/>
+                        <path d="M 110 68 Q 120 75 130 68" stroke="#1e1e1e" stroke-width="3" stroke-linecap="round" fill="none" />
+                        <circle cx="100" cy="64" r="3.2" fill="#fb7185" opacity="0.45"/>
+                        <circle cx="140" cy="64" r="3.2" fill="#fb7185" opacity="0.45"/>
                     </g>
                     <!-- 倒三角杯框 -->
                     <path d="M 20 18 L 110 144 A 12 12 0 0 0 130 144 L 220 18" stroke="#222" stroke-width="5.5" stroke-linecap="round" fill="none"/>
@@ -219,13 +242,16 @@ const SVG_ASSETS = {
                     <path d="M 74 80 A 56 56 0 0 1 114 66" stroke="#ffffff" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.6" pointer-events="none"/>
                     <circle cx="68" cy="92" r="3.5" fill="#ffffff" opacity="0.7" pointer-events="none"/>
                     
-                    <!-- 水晶球治愈微笑脸 (*^▽^*) -->
+                    <!-- 水晶球治愈微笑脸 (*^▽^*) (上移避开城堡尖塔，并增加星眸白高光在深色液体中清晰可见) -->
                     <g class="cup-smile-face" pointer-events="none">
-                        <circle cx="106" cy="116" r="3.2" fill="#1e1e1e" />
-                        <circle cx="134" cy="116" r="3.2" fill="#1e1e1e" />
-                        <path d="M 108 125 Q 120 134 132 125" stroke="#1e1e1e" stroke-width="3.5" stroke-linecap="round" fill="none" />
-                        <circle cx="98" cy="120" r="3.8" fill="#f43f5e" opacity="0.5"/>
-                        <circle cx="142" cy="120" r="3.8" fill="#f43f5e" opacity="0.5"/>
+                        <circle cx="106" cy="96" r="3.4" fill="#140c1c" />
+                        <circle cx="134" cy="96" r="3.4" fill="#140c1c" />
+                        <circle cx="105" cy="95" r="1.2" fill="#ffffff" opacity="0.9"/>
+                        <circle cx="133" cy="95" r="1.2" fill="#ffffff" opacity="0.9"/>
+                        <path d="M 109 104 Q 120 112 131 104" stroke="#e9d5ff" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.85"/>
+                        <path d="M 109 103.5 Q 120 111.5 131 103.5" stroke="#140c1c" stroke-width="3.2" stroke-linecap="round" fill="none" />
+                        <circle cx="97" cy="100" r="3.8" fill="#f43f5e" opacity="0.55"/>
+                        <circle cx="143" cy="100" r="3.8" fill="#f43f5e" opacity="0.55"/>
                     </g>
                     
                     <!-- 水晶球绝对正圆外轮廓 (R=70 正圆弧，从 78,56 顺畅包裹到底座再回到 162,56) -->
@@ -352,192 +378,205 @@ const SVG_ASSETS = {
                 break;
 
             case "burgundy":
-                // 🍷 勃艮第杯 (大肚子广口收腰红酒高脚杯，聚拢浓郁酒香)
-                clipPathD = `M 65 24 C 65 24, 25 65, 25 100 C 25 128, 80 140, 120 140 C 160 140, 215 128, 215 100 C 215 65, 175 24, 175 24 Z`;
+                // 🍷 勃艮第杯 (大肚子收口红酒高脚杯，聚拢浓郁果香，杯口精准为 62~178 宽 116px)
+                clipPathD = `M 62 24 C 60 32, 24 66, 24 98 C 24 128, 76 140, 120 140 C 164 140, 216 128, 216 98 C 216 66, 180 32, 178 24 Z`;
                 cupBodySvg = `
-                    <rect x="30" y="26" width="180" height="110" fill="url(#glassReflection_${prefix})" opacity="0.32" pointer-events="none"/>
+                    <path d="${clipPathD}" fill="url(#glassReflection_${prefix})" opacity="0.34" pointer-events="none"/>
+                    <path d="M 60 44 C 42 66, 36 92, 46 114" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" fill="none" opacity="0.58" pointer-events="none"/>
                     <g class="cup-smile-face" pointer-events="none">
-                        <circle cx="107" cy="85" r="3.2" fill="#1e1e1e" />
-                        <circle cx="133" cy="85" r="3.2" fill="#1e1e1e" />
-                        <path d="M 109 93 Q 120 101 131 93" stroke="#1e1e1e" stroke-width="3.2" stroke-linecap="round" fill="none" />
+                        <circle cx="107" cy="64" r="3.2" fill="#1e1e1e" />
+                        <circle cx="133" cy="64" r="3.2" fill="#1e1e1e" />
+                        <path d="M 109 72 Q 120 80 131 72" stroke="#1e1e1e" stroke-width="3.2" stroke-linecap="round" fill="none" />
+                        <circle cx="98" cy="68" r="3.6" fill="#fb7185" opacity="0.45"/>
+                        <circle cx="142" cy="68" r="3.6" fill="#fb7185" opacity="0.45"/>
                     </g>
                     <!-- 大肚杯身轮廓 -->
-                    <path d="M 64 22 C 64 22, 23 65, 23 100 C 23 130, 78 142, 120 142 C 162 142, 217 130, 217 100 C 217 65, 176 22, 176 22" stroke="#222" stroke-width="5.5" stroke-linecap="round" fill="none"/>
-                    <!-- 优雅长细高脚与圆形底座 -->
-                    <line x1="120" y1="142" x2="120" y2="204" stroke="#222" stroke-width="5.5" stroke-linecap="round"/>
-                    <path d="M 65 210 Q 120 205 175 210" stroke="#222" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+                    <path d="M 62 24 C 60 32, 24 66, 24 98 C 24 129, 76 142, 120 142 C 164 142, 216 129, 216 98 C 216 66, 180 32, 178 24" stroke="#222" stroke-width="5.2" stroke-linecap="round" fill="none"/>
+                    <!-- 优雅收口杯沿 -->
+                    <ellipse cx="120" cy="24" rx="58" ry="5.5" fill="none" stroke="#222" stroke-width="4"/>
+                    <!-- 优雅高脚与质感底座 -->
+                    <path d="M 116 142 L 117 202 L 123 202 L 124 142 Z" fill="#fef3c7" opacity="0.55" stroke="#222" stroke-width="3.2"/>
+                    <path d="M 68 208 Q 120 198 172 208 Q 120 214 68 208 Z" fill="#fde68a" opacity="0.45" stroke="#222" stroke-width="4.2" stroke-linejoin="round"/>
                 `;
                 break;
 
             case "champagne":
-                // 🥂 香槟杯 (高挑优雅细长笛型高脚杯，气泡升腾如星)
-                clipPathD = `M 90 22 L 92 135 C 92 146, 148 146, 148 135 L 150 22 Z`;
+                // 🥂 香槟杯 (高挑优雅笛型高脚杯，宽 74px 兼顾纤细仪态与杯内花瓣展示)
+                clipPathD = `M 83 22 L 86 132 C 88 145, 152 145, 154 132 L 157 22 Z`;
                 cupBodySvg = `
-                    <rect x="92" y="24" width="56" height="118" fill="url(#glassReflection_${prefix})" opacity="0.3" pointer-events="none"/>
+                    <path d="${clipPathD}" fill="url(#glassReflection_${prefix})" opacity="0.34" pointer-events="none"/>
+                    <path d="M 92 36 L 94 126" stroke="#ffffff" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.6" pointer-events="none"/>
                     <g class="cup-smile-face" pointer-events="none">
-                        <circle cx="112" cy="82" r="2.8" fill="#1e1e1e" />
-                        <circle cx="128" cy="82" r="2.8" fill="#1e1e1e" />
-                        <path d="M 114 89 Q 120 95 126 89" stroke="#1e1e1e" stroke-width="2.8" stroke-linecap="round" fill="none" />
+                        <circle cx="111" cy="84" r="2.8" fill="#1e1e1e" />
+                        <circle cx="129" cy="84" r="2.8" fill="#1e1e1e" />
+                        <path d="M 113 91 Q 120 97 127 91" stroke="#1e1e1e" stroke-width="2.8" stroke-linecap="round" fill="none" />
+                        <circle cx="104" cy="88" r="3" fill="#fb7185" opacity="0.45"/>
+                        <circle cx="136" cy="88" r="3" fill="#fb7185" opacity="0.45"/>
                     </g>
                     <!-- 修长笛型杯身 -->
-                    <path d="M 88 20 L 90 135 C 90 148, 150 148, 150 135 L 152 20" stroke="#222" stroke-width="5.5" stroke-linecap="round" fill="none"/>
-                    <!-- 高脚与底座 -->
-                    <line x1="120" y1="148" x2="120" y2="204" stroke="#222" stroke-width="5.5" stroke-linecap="round"/>
-                    <path d="M 75 210 Q 120 205 165 210" stroke="#222" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+                    <path d="M 83 22 L 86 132 C 88 147, 152 147, 154 132 L 157 22" stroke="#222" stroke-width="5" stroke-linecap="round" fill="none"/>
+                    <ellipse cx="120" cy="22" rx="37" ry="4.5" fill="none" stroke="#222" stroke-width="3.6"/>
+                    <!-- 优雅高脚与底座 -->
+                    <line x1="120" y1="146" x2="120" y2="203" stroke="#222" stroke-width="5" stroke-linecap="round"/>
+                    <path d="M 76 208 Q 120 200 164 208 Q 120 213 76 208 Z" fill="#ffe4e6" opacity="0.6" stroke="#222" stroke-width="4" stroke-linejoin="round"/>
                 `;
                 break;
 
             case "flower_tea":
-                // 🍵 欧式典雅花茶杯 (通透纯净半球圆润茶杯 + 杯身杯脚一体成型 + 欧式托碟与高挑耳柄)
-                clipPathD = `M 32 36 C 26 72, 42 136, 84 156 Q 120 162 156 156 C 198 136, 214 72, 208 36 Z`;
+                // 🍵 欧式典雅花茶杯 (修复耳柄贴合杯外壁绝不穿墙 + 温润骨瓷鎏金托碟与一体圆足)
+                clipPathD = `M 32 36 C 28 76, 44 138, 84 156 Q 120 162 156 156 C 196 138, 212 76, 208 36 Z`;
                 cupBodySvg = `
-                    <!-- 通透玻璃质感反光面 (圆润饱满半球碗形，无多余花纹，纯净通透) -->
+                    <!-- 通透玻璃质感反光面 -->
                     <path d="${clipPathD}" fill="url(#glassReflection_${prefix})" opacity="0.32" pointer-events="none"/>
-                    <path d="M 46 52 C 40 85, 54 135, 82 150" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" fill="none" opacity="0.55" pointer-events="none"/>
+                    <path d="M 46 52 C 42 86, 54 132, 82 148" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" fill="none" opacity="0.58" pointer-events="none"/>
                     
-                    <!-- 欧式高挑通透耳状玻璃把手 -->
-                    <path d="M 206 48 C 242 45, 246 95, 216 118 C 196 130, 172 136, 158 136" stroke="#222" stroke-width="6" stroke-linecap="round" fill="none"/>
-                    <path d="M 206 48 C 242 45, 246 95, 216 118 C 196 130, 172 136, 158 136" stroke="url(#glassReflection_${prefix})" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.75"/>
+                    <!-- 欧式优雅耳状把手 (精准从右侧杯外壁 206,52 出发并回接至右侧杯下外壁 186,126，严密贴壁不穿透杯腔) -->
+                    <path d="M 206 52 C 236 48, 238 98, 212 118 C 202 125, 192 127, 185 126" stroke="#222" stroke-width="9" stroke-linecap="round" fill="none"/>
+                    <path d="M 206 52 C 236 48, 238 98, 212 118 C 202 125, 192 127, 185 126" stroke="#fff8eb" stroke-width="4.2" stroke-linecap="round" fill="none"/>
 
                     <!-- 治愈微笑脸 -->
                     <g class="cup-smile-face" pointer-events="none">
-                        <circle cx="106" cy="102" r="3.2" fill="#1e1e1e" />
-                        <circle cx="134" cy="102" r="3.2" fill="#1e1e1e" />
-                        <path d="M 108 111 Q 120 120 132 111" stroke="#1e1e1e" stroke-width="3.5" stroke-linecap="round" fill="none" />
-                        <circle cx="98" cy="106" r="3.5" fill="#f43f5e" opacity="0.5"/>
-                        <circle cx="142" cy="106" r="3.5" fill="#f43f5e" opacity="0.5"/>
+                        <circle cx="106" cy="96" r="3.2" fill="#1e1e1e" />
+                        <circle cx="134" cy="96" r="3.2" fill="#1e1e1e" />
+                        <path d="M 108 105 Q 120 114 132 105" stroke="#1e1e1e" stroke-width="3.4" stroke-linecap="round" fill="none" />
+                        <circle cx="98" cy="100" r="3.5" fill="#f43f5e" opacity="0.5"/>
+                        <circle cx="142" cy="100" r="3.5" fill="#f43f5e" opacity="0.5"/>
                     </g>
 
-                    <!-- 杯身与杯底的脚 (一体成型，杯底圆足自然承托，绝不分离悬浮) -->
-                    <path d="M 32 36 C 26 72, 42 136, 84 156 C 84 162, 85 166, 82 172 Q 120 176 158 172 C 155 166, 156 162, 156 156 C 198 136, 214 72, 208 36" stroke="#222" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                    
-                    <!-- 杯口圆润杯沿 (平滑轻盈，与顶饰无缝贴合) -->
-                    <ellipse cx="120" cy="36" rx="88" ry="6" fill="none" stroke="#222" stroke-width="4.5"/>
-
-                    <!-- 欧式通透茶托碟 (Saucer，托盘中央凹槽稳稳贴合杯脚底部) -->
+                    <!-- 欧式骨瓷鎏金托碟 (绘制在杯足下方，严密承托杯底圆足) -->
                     <g class="cup-saucer-group">
-                        <path d="M 18 172 Q 120 165 222 172 L 214 186 Q 120 196 26 186 Z" fill="url(#glassReflection_${prefix})" opacity="0.3" stroke="#222" stroke-width="4.5"/>
-                        <path d="M 44 176 Q 120 170 196 176" stroke="#222" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.4"/>
-                        <!-- 托盘底圈稳稳坐落在吧台桌面 -->
-                        <path d="M 68 186 L 70 192 Q 120 196 170 192 L 172 186" stroke="#222" stroke-width="3.5" fill="none"/>
+                        <ellipse cx="120" cy="182" rx="92" ry="12" fill="#fffaf0" stroke="#222" stroke-width="4.2"/>
+                        <ellipse cx="120" cy="181" rx="72" ry="7.5" fill="none" stroke="#eab308" stroke-width="2" opacity="0.75"/>
+                        <path d="M 62 190 Q 120 199 178 190" stroke="#222" stroke-width="3.6" stroke-linecap="round" fill="none"/>
                     </g>
+
+                    <!-- 杯底圆足 (稳稳坐落在托碟中央凹槽) -->
+                    <path d="M 85 156 L 82 175 Q 120 182 158 175 L 155 156 Q 120 163 85 156 Z" fill="#fff8eb" stroke="#222" stroke-width="4.2" stroke-linejoin="round"/>
+                    <path d="M 86 167 Q 120 173 154 167" stroke="#eab308" stroke-width="2" fill="none" opacity="0.8"/>
+
+                    <!-- 杯身主轮廓 -->
+                    <path d="M 32 36 C 28 76, 44 138, 84 156 Q 120 163 156 156 C 196 138, 212 76, 208 36" stroke="#222" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                    <!-- 杯口优雅鎏金细沿 -->
+                    <ellipse cx="120" cy="36" rx="88" ry="6" fill="none" stroke="#222" stroke-width="4.2"/>
                 `;
                 break;
 
             case "fishbowl":
-                // 🐠 圆滚鱼缸杯 (巨蟹座专属：圆滚滚扁圆晶莹剔透鱼缸，宽敞弧口与平稳圈足)
-                clipPathD = `M 48 48 C 22 75, 14 140, 56 174 Q 120 188 184 174 C 226 140, 218 75, 192 48 Z`;
+                // 🐠 圆滚鱼缸杯 (巨蟹座专属：晶莹圆润大鱼缸 + 立体玻璃高光 + 稳重水蓝圈足)
+                clipPathD = `M 48 48 C 22 76, 16 140, 56 172 Q 120 186 184 172 C 224 140, 218 76, 192 48 Z`;
                 cupBodySvg = `
                     <!-- 鱼缸晶莹反光面与玻璃厚度 -->
                     <path d="${clipPathD}" fill="url(#glassReflection_${prefix})" opacity="0.32" pointer-events="none"/>
-                    <path d="M 40 68 C 24 95, 24 145, 54 168" stroke="#ffffff" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.65" pointer-events="none"/>
-                    <circle cx="36" cy="116" r="3.5" fill="#ffffff" opacity="0.75" pointer-events="none"/>
+                    <path d="M 42 70 C 26 98, 28 142, 56 164" stroke="#ffffff" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.65" pointer-events="none"/>
+                    <circle cx="38" cy="116" r="3.5" fill="#ffffff" opacity="0.75" pointer-events="none"/>
 
                     <!-- 鱼缸治愈萌萌笑脸 (*^▽^*) -->
                     <g class="cup-smile-face" pointer-events="none">
-                        <circle cx="106" cy="112" r="3.5" fill="#1e1e1e" />
-                        <circle cx="134" cy="112" r="3.5" fill="#1e1e1e" />
-                        <path d="M 108 121 Q 120 131 132 121" stroke="#1e1e1e" stroke-width="3.5" stroke-linecap="round" fill="none" />
-                        <circle cx="97" cy="116" r="4" fill="#fb7185" opacity="0.5"/>
-                        <circle cx="143" cy="116" r="4" fill="#fb7185" opacity="0.5"/>
+                        <circle cx="106" cy="108" r="3.4" fill="#1e1e1e" />
+                        <circle cx="134" cy="108" r="3.4" fill="#1e1e1e" />
+                        <path d="M 108 117 Q 120 127 132 117" stroke="#1e1e1e" stroke-width="3.4" stroke-linecap="round" fill="none" />
+                        <circle cx="97" cy="112" r="4" fill="#fb7185" opacity="0.5"/>
+                        <circle cx="143" cy="112" r="4" fill="#fb7185" opacity="0.5"/>
                     </g>
 
+                    <!-- 鱼缸平稳圆润玻璃圈足底座 -->
+                    <path d="M 70 176 Q 120 187 170 176 L 175 193 Q 120 202 65 193 Z" fill="#dbeafe" stroke="#222" stroke-width="4.2" stroke-linejoin="round"/>
+                    <path d="M 76 188 Q 120 195 164 188" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8"/>
+
                     <!-- 鱼缸圆滚滚外轮廓 -->
-                    <path d="M 48 48 C 22 75, 14 140, 56 174 Q 120 188 184 174 C 226 140, 218 75, 192 48" stroke="#222" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+                    <path d="M 48 48 C 22 76, 16 140, 56 172 Q 120 186 184 172 C 224 140, 218 76, 192 48" stroke="#222" stroke-width="5.2" stroke-linecap="round" fill="none"/>
                     <!-- 顶部外翻圆润大杯唇 -->
-                    <ellipse cx="120" cy="48" rx="72" ry="7" fill="none" stroke="#222" stroke-width="4.5"/>
-                    <!-- 鱼缸平稳圆润圈足底座 -->
-                    <path d="M 72 178 Q 120 188 168 178 L 172 192 Q 120 200 68 192 Z" fill="#e0f2fe" opacity="0.7" stroke="#222" stroke-width="4"/>
+                    <ellipse cx="120" cy="48" rx="72" ry="7" fill="none" stroke="#222" stroke-width="4.2"/>
                 `;
                 break;
 
             case "ice_goblet":
-                // ❄️ 北山冰雕高脚杯 (摩羯座专属：冰晶雕琢杯口波纹与多棱角冰柱高脚底座)
+                // ❄️ 北山冰雕高脚杯 (摩羯座专属：多棱切面冰晶杯身 + 立体冰柱高脚与阶梯晶座)
                 clipPathD = `M 32 26 L 40 100 C 44 138, 80 152, 120 152 C 160 152, 196 138, 200 100 L 208 26 Z`;
                 cupBodySvg = `
-                    <path d="${clipPathD}" fill="url(#glassReflection_${prefix})" opacity="0.35" pointer-events="none"/>
-                    <!-- 冰雕杯壁通透反光 -->
-                    <path d="M 42 36 L 48 95 C 52 125, 75 142, 100 146" stroke="#ffffff" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.7" pointer-events="none"/>
-                    <path d="M 198 36 L 192 95 C 188 125, 165 142, 140 146" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.4" pointer-events="none"/>
+                    <path d="${clipPathD}" fill="url(#glassReflection_${prefix})" opacity="0.34" pointer-events="none"/>
+                    <!-- 冰雕杯壁棱面反光 -->
+                    <path d="M 44 38 L 50 96 C 54 124, 76 140, 98 145" stroke="#ffffff" stroke-width="4.2" stroke-linecap="round" fill="none" opacity="0.72" pointer-events="none"/>
+                    <path d="M 196 38 L 190 96 C 186 124, 164 140, 142 145" stroke="#e0f2fe" stroke-width="2.8" stroke-linecap="round" fill="none" opacity="0.5" pointer-events="none"/>
+                    <!-- 底部冰棱刻面装饰线 -->
+                    <path d="M 76 144 L 84 126 L 96 148 M 164 144 L 156 126 L 144 148" stroke="#ffffff" stroke-width="2" fill="none" opacity="0.55" pointer-events="none"/>
 
-                    <!-- 冰晶杯身治愈微笑脸 -->
+                    <!-- 冰晶杯身治愈微笑脸 (上移至清澈上层避开冰宫主塔尖) -->
                     <g class="cup-smile-face" pointer-events="none">
-                        <circle cx="107" cy="98" r="3.2" fill="#1e1e1e" />
-                        <circle cx="133" cy="98" r="3.2" fill="#1e1e1e" />
-                        <path d="M 109 107 Q 120 116 131 107" stroke="#1e1e1e" stroke-width="3.2" stroke-linecap="round" fill="none" />
-                        <circle cx="98" cy="102" r="3.5" fill="#38bdf8" opacity="0.5"/>
-                        <circle cx="142" cy="102" r="3.5" fill="#38bdf8" opacity="0.5"/>
+                        <circle cx="107" cy="64" r="3.2" fill="#1e1e1e" />
+                        <circle cx="133" cy="64" r="3.2" fill="#1e1e1e" />
+                        <path d="M 109 72 Q 120 80 131 72" stroke="#1e1e1e" stroke-width="3.2" stroke-linecap="round" fill="none" />
+                        <circle cx="98" cy="68" r="3.5" fill="#38bdf8" opacity="0.5"/>
+                        <circle cx="142" cy="68" r="3.5" fill="#38bdf8" opacity="0.5"/>
                     </g>
 
-                    <!-- 杯身外框 -->
-                    <path d="M 30 24 L 40 100 C 44 140, 80 154, 120 154 C 160 154, 196 140, 200 100 L 210 24" stroke="#222" stroke-width="5.5" stroke-linecap="round" fill="none"/>
-                    <!-- 杯口波浪冰棱边缘 -->
-                    <path d="M 30 24 Q 52 30 75 24 T 120 24 T 165 24 T 210 24" stroke="#222" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+                    <!-- 冰雕多棱高脚柱与阶梯晶座 -->
+                    <polygon points="108,151 132,151 126,186 114,186" fill="#bae6fd" stroke="#222" stroke-width="4" stroke-linejoin="round"/>
+                    <polygon points="113,153 120,153 120,185 116,185" fill="#ffffff" opacity="0.65"/>
+                    <polygon points="86,186 154,186 170,206 70,206" fill="#e0f2fe" stroke="#222" stroke-width="4.2" stroke-linejoin="round"/>
+                    <polygon points="90,188 120,188 120,204 75,204" fill="#ffffff" opacity="0.55"/>
+                    <line x1="82" y1="201" x2="158" y2="201" stroke="#38bdf8" stroke-width="2.2" opacity="0.7"/>
 
-                    <!-- 冰雕多棱高脚柱 (带晶石刻痕) -->
-                    <polygon points="112,154 128,154 125,188 115,188" fill="#bae6fd" stroke="#222" stroke-width="4"/>
-                    <line x1="120" y1="156" x2="120" y2="186" stroke="#ffffff" stroke-width="2"/>
-                    <!-- 冰雕阶梯晶座 -->
-                    <polygon points="90,188 150,188 165,208 75,208" fill="#e0f2fe" stroke="#222" stroke-width="4.5"/>
-                    <path d="M 85 208 Q 120 204 155 208" stroke="#38bdf8" stroke-width="2.5" fill="none"/>
+                    <!-- 杯身外框 -->
+                    <path d="M 32 26 L 40 100 C 44 139, 80 153, 120 153 C 160 153, 196 139, 200 100 L 208 26" stroke="#222" stroke-width="5.2" stroke-linecap="round" fill="none"/>
+                    <ellipse cx="120" cy="26" rx="88" ry="5.5" fill="none" stroke="#222" stroke-width="4"/>
                 `;
                 break;
 
             case "wave_goblet":
-                // 🌊 双曲海浪杯 (水瓶座专属：中段收腰优美起伏双曲水波杯身配海浪高脚)
-                clipPathD = `M 36 30 C 48 70, 68 88, 56 120 C 44 148, 75 160, 120 160 C 165 160, 196 148, 184 120 C 172 88, 192 70, 204 30 Z`;
+                // 🌊 双曲海浪杯 (水瓶座专属：双曲优雅水波杯身 + 稳重晶透浪花雕纹高脚底座)
+                clipPathD = `M 36 28 C 48 68, 66 86, 54 118 C 44 146, 76 158, 120 158 C 164 158, 196 146, 186 118 C 174 86, 192 68, 204 28 Z`;
                 cupBodySvg = `
                     <path d="${clipPathD}" fill="url(#glassReflection_${prefix})" opacity="0.32" pointer-events="none"/>
                     <!-- 双曲高光弧线 -->
-                    <path d="M 46 45 C 55 75, 70 85, 62 115 C 55 135, 75 150, 100 154" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" fill="none" opacity="0.65" pointer-events="none"/>
+                    <path d="M 46 44 C 55 74, 68 84, 60 114 C 54 134, 74 148, 98 152" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" fill="none" opacity="0.65" pointer-events="none"/>
                     
                     <!-- 水波杯身治愈微笑脸 -->
                     <g class="cup-smile-face" pointer-events="none">
-                        <circle cx="107" cy="108" r="3.2" fill="#1e1e1e" />
-                        <circle cx="133" cy="108" r="3.2" fill="#1e1e1e" />
-                        <path d="M 109 116 Q 120 124 131 116" stroke="#1e1e1e" stroke-width="3.2" stroke-linecap="round" fill="none" />
-                        <circle cx="98" cy="111" r="3.5" fill="#34d399" opacity="0.5"/>
-                        <circle cx="142" cy="111" r="3.5" fill="#34d399" opacity="0.5"/>
+                        <circle cx="107" cy="94" r="3.2" fill="#1e1e1e" />
+                        <circle cx="133" cy="94" r="3.2" fill="#1e1e1e" />
+                        <path d="M 109 102 Q 120 110 131 102" stroke="#1e1e1e" stroke-width="3.2" stroke-linecap="round" fill="none" />
+                        <circle cx="98" cy="98" r="3.5" fill="#10b981" opacity="0.45"/>
+                        <circle cx="142" cy="98" r="3.5" fill="#10b981" opacity="0.45"/>
                     </g>
 
+                    <!-- 稳重优雅的海浪浮雕高脚柱与双层海贝底座 -->
+                    <path d="M 111 158 C 110 172, 114 182, 108 194 L 132 194 C 126 182, 130 172, 129 158 Z" fill="#a5f3fc" stroke="#222" stroke-width="4" stroke-linejoin="round"/>
+                    <path d="M 116 164 Q 124 174 116 186" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.85"/>
+                    <path d="M 70 202 Q 120 188 170 202 L 166 210 Q 120 203 74 210 Z" fill="#bae6fd" stroke="#222" stroke-width="4.2" stroke-linejoin="round"/>
+                    <path d="M 84 202 Q 120 195 156 202" stroke="#ffffff" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.75"/>
+
                     <!-- 双曲外框轮廓线条 -->
-                    <path d="M 34 28 C 48 70, 68 88, 56 120 C 44 148, 75 162, 120 162 C 165 162, 196 148, 184 120 C 172 88, 192 70, 206 28" stroke="#222" stroke-width="5.5" stroke-linecap="round" fill="none"/>
-                    <!-- 杯口波浪边缘 -->
-                    <ellipse cx="120" cy="28" rx="86" ry="6" fill="none" stroke="#222" stroke-width="4"/>
-                    
-                    <!-- 海浪卷纹高脚与水滴座 -->
-                    <path d="M 116 162 C 114 175, 126 178, 124 192" stroke="#222" stroke-width="6" stroke-linecap="round" fill="none"/>
-                    <path d="M 116 162 C 114 175, 126 178, 124 192" stroke="#67e8f9" stroke-width="3" stroke-linecap="round" fill="none"/>
-                    <path d="M 70 200 Q 120 188 170 200 L 165 210 Q 120 202 75 210 Z" fill="#bae6fd" stroke="#222" stroke-width="4"/>
+                    <path d="M 36 28 C 48 68, 66 86, 54 118 C 44 146, 76 159, 120 159 C 164 159, 196 146, 186 118 C 174 86, 192 68, 204 28" stroke="#222" stroke-width="5.2" stroke-linecap="round" fill="none"/>
+                    <ellipse cx="120" cy="28" rx="84" ry="5.5" fill="none" stroke="#222" stroke-width="4"/>
                 `;
                 break;
 
             case "lantern_coupe":
-                // 🏮 星灯浅碟杯 (双鱼座专属：极其优雅宽口的玛格丽特/香槟浅碟杯，配细金高脚)
-                clipPathD = `M 24 42 C 22 88, 55 146, 120 146 C 185 146, 218 88, 216 42 Z`;
+                // 🏮 星灯浅碟杯 (双鱼座专属：极其优雅宽口的玛格丽特/香槟浅碟杯，配鎏金精致高脚)
+                clipPathD = `M 24 40 C 22 86, 55 146, 120 146 C 185 146, 218 86, 216 40 Z`;
                 cupBodySvg = `
                     <path d="${clipPathD}" fill="url(#glassReflection_${prefix})" opacity="0.32" pointer-events="none"/>
                     <!-- 浅碟弧面高光弧 -->
-                    <path d="M 36 55 C 32 90, 60 135, 105 142" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" fill="none" opacity="0.65" pointer-events="none"/>
+                    <path d="M 36 54 C 34 88, 62 134, 102 141" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" fill="none" opacity="0.65" pointer-events="none"/>
                     
-                    <!-- 浅碟杯治愈微笑脸 -->
+                    <!-- 浅碟杯治愈微笑脸 (优雅上移避开湖面水灯与城堡) -->
                     <g class="cup-smile-face" pointer-events="none">
-                        <circle cx="106" cy="100" r="3.2" fill="#1e1e1e" />
-                        <circle cx="134" cy="100" r="3.2" fill="#1e1e1e" />
-                        <path d="M 108 109 Q 120 118 132 109" stroke="#1e1e1e" stroke-width="3.5" stroke-linecap="round" fill="none" />
-                        <circle cx="97" cy="104" r="3.8" fill="#c084fc" opacity="0.5"/>
-                        <circle cx="143" cy="104" r="3.8" fill="#c084fc" opacity="0.5"/>
+                        <circle cx="107" cy="76" r="3.2" fill="#1e1e1e" />
+                        <circle cx="133" cy="76" r="3.2" fill="#1e1e1e" />
+                        <path d="M 109 84 Q 120 92 131 84" stroke="#1e1e1e" stroke-width="3.3" stroke-linecap="round" fill="none" />
+                        <circle cx="98" cy="80" r="3.6" fill="#c084fc" opacity="0.5"/>
+                        <circle cx="142" cy="80" r="3.6" fill="#c084fc" opacity="0.5"/>
                     </g>
 
+                    <!-- 纤细鎏金高脚与装饰珠圆座 -->
+                    <rect x="116" y="146" width="8" height="58" rx="3" fill="#facc15" stroke="#222" stroke-width="3.6"/>
+                    <circle cx="120" cy="162" r="5.5" fill="#fde047" stroke="#222" stroke-width="3"/>
+                    <path d="M 70 208 Q 120 198 170 208 L 173 213 Q 120 207 67 213 Z" fill="#facc15" stroke="#222" stroke-width="4" stroke-linejoin="round"/>
+
                     <!-- 浅碟外框轮廓线条 -->
-                    <path d="M 22 40 C 20 88, 54 148, 120 148 C 186 148, 220 88, 218 40" stroke="#222" stroke-width="5.5" stroke-linecap="round" fill="none"/>
-                    <!-- 宽敞浅碟大杯口 -->
-                    <ellipse cx="120" cy="40" rx="98" ry="6.5" fill="none" stroke="#222" stroke-width="4.5"/>
-                    
-                    <!-- 纤细高挑金色高脚与金圆座 -->
-                    <line x1="120" y1="148" x2="120" y2="204" stroke="#222" stroke-width="5.5" stroke-linecap="round"/>
-                    <line x1="120" y1="148" x2="120" y2="204" stroke="#facc15" stroke-width="3" stroke-linecap="round"/>
-                    <path d="M 70 210 Q 120 205 170 210 L 174 214 Q 120 208 66 214 Z" fill="#facc15" stroke="#222" stroke-width="4"/>
+                    <path d="M 24 40 C 22 86, 55 147, 120 147 C 185 147, 218 86, 216 40" stroke="#222" stroke-width="5.2" stroke-linecap="round" fill="none"/>
+                    <ellipse cx="120" cy="40" rx="96" ry="6" fill="none" stroke="#222" stroke-width="4.2"/>
                 `;
                 break;
 
@@ -571,17 +610,17 @@ const SVG_ASSETS = {
                 let foamScaleX = 1.0;
 
                 if (isFull) {
-                    // 满杯溢出时：宽口杯和杯口一样宽，窄口杯溢出一点点
+                    // 满杯溢出时：严格围绕杯口真实宽度贴合，宽口杯微包杯沿，窄口杯柔和蓬松溢出绝不变飞碟草帽
                     const isWideRim = rimWidth >= 150;
-                    const overflowWidth = isWideRim ? rimWidth : Math.min(rimWidth * 1.18, rimWidth + 18);
-                    foamScaleX = overflowWidth / 192;
+                    const overflowWidth = isWideRim ? (rimWidth + 6) : Math.min(rimWidth * 1.12, rimWidth + 14);
+                    foamScaleX = overflowWidth / 196;
                 } else {
                     // 未满时：宽度最小为杯壁 (覆盖当前杯壁宽度，配合clipPath严密贴壁不穿透)
                     const progress = containerHeight > 0 ? Math.max(0, Math.min(1, (containerBottom - liquidY) / containerHeight)) : 0;
                     const bWidth = physics.bottomWidth || (physics.width * 0.7);
                     const estimatedInnerWidth = bWidth + progress * (rimWidth - bWidth);
                     const minWallWidth = Math.min(rimWidth, Math.max(estimatedInnerWidth, rimWidth * 0.85));
-                    foamScaleX = minWallWidth / 192;
+                    foamScaleX = minWallWidth / 196;
                 }
 
                 // 围绕中心轴 x=120 进行水平自适应缩放，垂直平移贴合液面
@@ -589,6 +628,30 @@ const SVG_ASSETS = {
                 foamSvg = `<g class="cup-foam-box" transform="translate(${transX.toFixed(2)}, ${foamDeltaY.toFixed(2)}) scale(${foamScaleX.toFixed(3)}, 1)">${renderer()}</g>`;
             }
         }
+
+        // 计算顶饰的精准垂直坐落基线 (根据有无奶盖及奶盖实际厚薄高度动态贴合，彻底告别悬空或陷入！)
+        const foamTopLiftMap = {
+            none: 0,
+            sand_plate: -10,
+            pumpkin_cream: -10,
+            soil_top: -10,
+            ocean_ice_cap: -11,
+            cheese_foam: -11,
+            night_cloud: -12,
+            black_rose_cream: -12,
+            snow_wood: -13,
+            cotton_candy: -18,
+            whipped_cream: -14,
+            rain_cloud: -24,
+            ice_cream_float: -22
+        };
+        const activeFoamId = (drinkData.foamLayer && drinkData.foamLayer !== "none") ? drinkData.foamLayer : "none";
+        const foamLift = isFull ? (foamTopLiftMap[activeFoamId] || -10) : 0;
+        const zodiacTopperIds = new Set([
+            "blazing_bow", "rose_cloche", "bunny_and_teacups", "mermaid_tail",
+            "lion_crown", "apple_flower_bow", "tiara_and_petals", "horns_and_scepter",
+            "genie_lamp_moon", "ice_spire_crown", "wave_and_canoe", "rapunzel_hair_lanterns"
+        ]);
 
         // 5. 核心立体装饰 (Toppers) - 将长杆/吸管类与前排装饰严格分层
         const topperList = Array.isArray(drinkData.toppers) && drinkData.toppers.length > 0
@@ -616,11 +679,13 @@ const SVG_ASSETS = {
             backTopperSvg = `<g class="cup-back-toppers-box">${renderedBack}</g>`;
         }
 
-        // 5.2 前排装饰类图层 (严格定位在杯口以上，位于最顶层，自适应各杯型杯口)
+        // 5.2 前排装饰类图层 (严格定位在杯口/奶盖顶面，自适应各杯型杯口宽度与高度)
         let frontTopperSvg = "";
         if (frontTopperList.length > 0) {
-            // 装饰基准杯口为 26。根据当前杯型真实杯口 containerTop 动态调整，并上提 6px 确保完全在杯口以上
-            const topperDeltaY = (containerTop - 26) - 6;
+            // 常规装饰基准杯口为 26；十二星座专属顶饰以本地 y=0 为精准坐落底边，直接锚定在 (containerTop + foamLift)
+            const legacyDeltaY = (containerTop - 26) - 6;
+            const seatY = containerTop + foamLift;
+            const topScale = physics.topScale || 1.0;
 
             const offsets = [
                 { x: 0, r: 0 },
@@ -632,12 +697,17 @@ const SVG_ASSETS = {
             const renderedToppers = frontTopperList.map((tId, idx) => {
                 const renderer = SVG_ASSETS.toppers[tId];
                 if (!renderer) return "";
-                const content = renderer(containerBottom, containerTop);
+                const content = renderer(containerBottom, containerTop, physics, activeFoamId);
                 const off = offsets[idx % offsets.length];
-                if (frontTopperList.length === 1) {
-                    return `<g transform="translate(0, ${topperDeltaY.toFixed(1)})">${content}</g>`;
+                if (zodiacTopperIds.has(tId)) {
+                    const tx = 120 + (frontTopperList.length === 1 ? 0 : off.x);
+                    const rot = frontTopperList.length === 1 ? "" : ` rotate(${off.r})`;
+                    return `<g transform="translate(${tx.toFixed(1)}, ${seatY.toFixed(1)}) scale(${topScale.toFixed(3)})${rot}">${content}</g>`;
                 }
-                return `<g transform="translate(${off.x}, ${topperDeltaY.toFixed(1)}) rotate(${off.r} 120 ${containerTop})">${content}</g>`;
+                if (frontTopperList.length === 1) {
+                    return `<g transform="translate(0, ${legacyDeltaY.toFixed(1)})">${content}</g>`;
+                }
+                return `<g transform="translate(${off.x}, ${legacyDeltaY.toFixed(1)}) rotate(${off.r} 120 ${containerTop})">${content}</g>`;
             }).join("");
             frontTopperSvg = `<g class="cup-front-toppers-box">${renderedToppers}</g>`;
         }
@@ -1166,284 +1236,416 @@ const SVG_ASSETS = {
                 <polygon points="-18,-4 -16,-2 -18,0 -20,-2" fill="#f43f5e" opacity="0.75"/>
             </g>
         `,
-        // 🧣 苏格兰格子围巾飘带 (白羊座与勇敢传说梅莉达专属：挂在杯沿左侧的经典墨绿黑红细格子呢围巾)
-        tartan_scarf: () => `
-            <g class="in-cup-item tartan-scarf-group" transform="translate(42, 60)">
-                <!-- 围巾挂在杯沿上的厚厚褶皱结 -->
-                <path d="M -18 -8 C -10 -16, 12 -16, 20 -8 C 22 2, -2 8, -18 -8 Z" fill="#1e3a2b" stroke="#222" stroke-width="3"/>
-                <!-- 围巾垂挂飘带主体 (自然向下舒展卷曲) -->
-                <path d="M -16 -6 C -24 25, -34 50, -18 78 L -4 74 C -18 50, -8 25, 4 -4 Z" 
-                      fill="#1e3a2b" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
-                <!-- 苏格兰红黄格子线条 -->
-                <path d="M -18 15 L -2 19 M -22 35 L -6 39 M -26 55 L -10 59" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
-                <path d="M -10 -4 C -16 25, -26 50, -12 76" stroke="#eab308" stroke-width="1.6" fill="none"/>
-                <!-- 围巾下摆流苏细穗 -->
-                <line x1="-18" y1="78" x2="-22" y2="86" stroke="#222" stroke-width="2"/>
-                <line x1="-14" y1="77" x2="-16" y2="87" stroke="#222" stroke-width="2"/>
-                <line x1="-9" y1="75" x2="-10" y2="86" stroke="#222" stroke-width="2"/>
-                <line x1="-4" y1="74" x2="-4" y2="85" stroke="#222" stroke-width="2"/>
-            </g>
-        `,
-        // 🌹 散落玫瑰花瓣 (金牛座与美女与野兽贝儿专属：沉浮在金黄茶汤底部的娇嫩红玫瑰花瓣与一朵单瓣浮花)
-        scattered_roses: () => `
-            <g class="in-cup-item scattered-roses-group" transform="translate(120, 160)">
-                <!-- 沉底单朵小玫瑰花 (左下侧) -->
-                <g transform="translate(-32, 10)">
-                    <circle cx="0" cy="0" r="10" fill="#dc2626" stroke="#222" stroke-width="2.5"/>
-                    <path d="M -5 -4 C -2 -8, 4 -8, 6 -3 C 8 2, 2 6, -3 5 Z" fill="#b91c1c" stroke="#222" stroke-width="1.8"/>
-                    <path d="M -2 -1 C 2 -4, 4 -1, 3 2 C 1 4, -1 3, -2 -1 Z" fill="#f87171"/>
-                    <circle cx="-1" cy="0" r="1.5" fill="#fef2f2"/>
+        // 🧣 苏格兰格子围巾飘带 (白羊座·赤火飞箭：精准挂在左侧杯口内侧自然垂落，红金格纹+精致流苏+石榴气泡)
+        tartan_scarf: (containerBottom = 206, containerTop = 26, physics = {}) => {
+            const leftX = 120 - ((physics.rimWidth || 190) / 2) + 22;
+            const topY = containerTop + 12;
+            return `
+            <g class="in-cup-item tartan-scarf-group">
+                <!-- 细腻石榴升腾小气泡点缀 -->
+                <g opacity="0.65">
+                    <circle cx="176" cy="${containerBottom - 44}" r="4.5" fill="#fff1f2" stroke="#fb7185" stroke-width="1.4"/>
+                    <circle cx="188" cy="${containerBottom - 78}" r="3.2" fill="#ffffff"/>
+                    <circle cx="164" cy="${containerBottom - 108}" r="5" fill="#fff1f2" stroke="#fb7185" stroke-width="1.4"/>
+                    <circle cx="184" cy="${containerBottom - 134}" r="2.8" fill="#ffffff"/>
+                    <circle cx="72" cy="${containerBottom - 36}" r="3.5" fill="#fff1f2"/>
                 </g>
-                <!-- 散落花瓣 1 (右侧轻扬浮起) -->
-                <path d="M 24 -12 C 34 -20, 42 -10, 36 0 C 30 8, 18 -2, 24 -12 Z" 
-                      fill="#ef4444" stroke="#222" stroke-width="2.2" opacity="0.9"/>
-                <!-- 散落花瓣 2 (中央轻柔沉底) -->
-                <path d="M -8 18 C -16 12, -12 2, -2 6 C 6 10, 2 22, -8 18 Z" 
-                      fill="#e11d48" stroke="#222" stroke-width="2" opacity="0.85"/>
-                <!-- 金色微光微粒 -->
-                <circle cx="16" cy="6" r="2" fill="#fde047" opacity="0.8"/>
-                <circle cx="-18" cy="-6" r="1.5" fill="#fde047" opacity="0.7"/>
-            </g>
-        `,
-        // 🃏 草花A牌与金怀表 (双子座与爱丽丝梦游仙境茶会专属：斜插扑克牌与杯身复古怀表)
-        poker_and_watch: () => `
-            <g class="in-cup-item poker-watch-group" transform="translate(120, 120)">
-                <!-- 扑克牌 (草花A) 斜插在左侧杯壁 -->
-                <g transform="translate(-75, -20) rotate(-16)">
-                    <rect x="-16" y="-24" width="32" height="48" rx="3.5" fill="#ffffff" stroke="#222" stroke-width="3"/>
-                    <!-- 草花符号 ♣ -->
-                    <circle cx="0" cy="-5" r="3.8" fill="#1e1e1e"/>
-                    <circle cx="-4" cy="1" r="3.8" fill="#1e1e1e"/>
-                    <circle cx="4" cy="1" r="3.8" fill="#1e1e1e"/>
-                    <polygon points="-1,1 1,1 2,7 -2,7" fill="#1e1e1e"/>
-                    <!-- 牌角 A -->
-                    <text x="-12" y="-14" font-size="8" font-weight="bold" fill="#1e1e1e" font-family="sans-serif">A</text>
+                <g transform="translate(${leftX.toFixed(1)}, ${topY.toFixed(1)})">
+                    <!-- 垂挂在杯内左侧的苏格兰格子呢围巾飘带 (自然柔和S型垂摆) -->
+                    <path d="M -8 2 C -14 34, -18 68, -4 104 L 16 98 C 4 66, 8 34, 14 2 Z"
+                          fill="#14532d" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
+                    <!-- 经典苏格兰红金交叉格纹 -->
+                    <path d="M -10 22 L 10 24 M -12 44 L 8 46 M -11 66 L 9 68 M -7 86 L 13 88" stroke="#ef4444" stroke-width="2.4" stroke-linecap="round"/>
+                    <path d="M -10 33 L 10 35 M -11 55 L 9 57 M -9 76 L 11 78" stroke="#facc15" stroke-width="1.4" stroke-linecap="round" opacity="0.9"/>
+                    <path d="M -1 4 C -6 34, -9 66, 4 100" stroke="#ef4444" stroke-width="2.2" fill="none"/>
+                    <path d="M 6 4 C 2 34, -1 66, 10 98" stroke="#fde047" stroke-width="1.5" fill="none" opacity="0.9"/>
+                    <!-- 围巾下摆金丝流苏 -->
+                    <line x1="-2" y1="103" x2="-5" y2="115" stroke="#fde047" stroke-width="2.2" stroke-linecap="round"/>
+                    <line x1="3" y1="102" x2="2" y2="115" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+                    <line x1="9" y1="100" x2="9" y2="113" stroke="#fde047" stroke-width="2.2" stroke-linecap="round"/>
+                    <line x1="14" y1="98" x2="16" y2="111" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+                    <!-- 围巾顶部褶皱打结 + 凯尔特金别针 -->
+                    <path d="M -14 -4 C -8 -14, 16 -14, 22 -4 C 24 6, -4 10, -14 -4 Z" fill="#166534" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
+                    <path d="M -8 -2 Q 4 -8 16 -2" stroke="#ef4444" stroke-width="2" fill="none"/>
+                    <circle cx="5" cy="-2" r="4.2" fill="#facc15" stroke="#222" stroke-width="2"/>
+                    <circle cx="4" cy="-3" r="1.2" fill="#ffffff"/>
                 </g>
-                <!-- 复古金色怀表 (挂在右侧) -->
-                <g transform="translate(82, 10)">
-                    <!-- 表链环 -->
-                    <path d="M 0 -18 C -8 -26, 8 -26, 0 -18" stroke="#ca8a04" stroke-width="3" fill="none"/>
-                    <circle cx="0" cy="-15" r="3" fill="#facc15" stroke="#222" stroke-width="2"/>
-                    <!-- 怀表金外壳 -->
-                    <circle cx="0" cy="0" r="16" fill="#facc15" stroke="#222" stroke-width="3"/>
-                    <!-- 白表盘 -->
-                    <circle cx="0" cy="0" r="12" fill="#fefce8" stroke="#222" stroke-width="2"/>
-                    <!-- 刻度与指针 -->
-                    <line x1="0" y1="-9" x2="0" y2="-11" stroke="#222" stroke-width="1.8"/>
-                    <line x1="0" y1="9" x2="0" y2="11" stroke="#222" stroke-width="1.8"/>
-                    <line x1="-9" y1="0" x2="-11" y2="0" stroke="#222" stroke-width="1.8"/>
-                    <line x1="9" y1="0" x2="11" y2="0" stroke="#222" stroke-width="1.8"/>
-                    <line x1="0" y1="0" x2="0" y2="-6" stroke="#222" stroke-width="2" stroke-linecap="round"/>
-                    <line x1="0" y1="0" x2="5" y2="3" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+            </g>`;
+        },
+        // 🌹 散落玫瑰花瓣 (金牛座·金色圆舞：精准沉浮在花茶杯底部的立体多瓣红玫瑰、轻扬花瓣与金色微芒)
+        scattered_roses: (containerBottom = 158, containerTop = 36) => {
+            const baseY = containerBottom - 18;
+            return `
+            <g class="in-cup-item scattered-roses-group" transform="translate(120, ${baseY.toFixed(1)})">
+                <!-- 左侧饱满立体红玫瑰 -->
+                <g transform="translate(-36, -2) rotate(-12)">
+                    <path d="M -14 2 Q -20 -6 -10 -10 Q -2 -14 4 -6" fill="#16a34a" stroke="#222" stroke-width="2"/>
+                    <circle cx="0" cy="0" r="11" fill="#dc2626" stroke="#222" stroke-width="2.4"/>
+                    <path d="M -6 -4 C -3 -9, 5 -9, 7 -3 C 9 3, 2 8, -4 6 C -8 4, -8 -1, -4 -3" fill="#b91c1c" stroke="#222" stroke-width="1.8"/>
+                    <path d="M -3 -1 C 0 -5, 4 -2, 3 2 C 1 4, -2 3, -3 -1 Z" fill="#f87171"/>
+                    <circle cx="-1" cy="-1" r="1.6" fill="#fef2f2"/>
                 </g>
-            </g>
-        `,
-        // 🪸 海星珊瑚彩贝 (巨蟹座与小美人鱼专属：杯底粉贝壳、粉红鹿角珊瑚与金黄海星)
-        pink_seashell_coral: () => `
-            <g class="in-cup-item pink-seashell-coral-group" transform="translate(120, 162)">
-                <!-- 左下粉嫩大扇贝 -->
-                <g transform="translate(-48, 8)">
-                    <path d="M -18 10 C -22 -4, -10 -18, 0 -16 C 10 -18, 22 -4, 18 10 Z" fill="#fda4af" stroke="#222" stroke-width="2.5"/>
-                    <path d="M 0 10 L -9 -10 M 0 10 L 0 -14 M 0 10 L 9 -10" stroke="#f43f5e" stroke-width="1.5" opacity="0.6"/>
-                    <circle cx="0" cy="4" r="2.5" fill="#ffffff"/>
+                <!-- 右侧舒展浮起玫瑰花瓣 -->
+                <g transform="translate(36, -12) rotate(18)">
+                    <path d="M -10 -4 C -4 -14, 12 -10, 12 2 C 10 10, -6 10, -10 -4 Z" fill="#ef4444" stroke="#222" stroke-width="2.2"/>
+                    <path d="M -4 -3 C 0 -8, 6 -5, 6 1" stroke="#fca5a5" stroke-width="1.8" stroke-linecap="round" fill="none"/>
                 </g>
-                <!-- 右下粉红鹿角珊瑚 -->
+                <!-- 底部中央轻落花瓣 -->
+                <g transform="translate(4, 5) rotate(-8)">
+                    <path d="M -12 2 C -14 -8, 2 -12, 10 -4 C 14 2, 2 10, -12 2 Z" fill="#e11d48" stroke="#222" stroke-width="2.2"/>
+                    <path d="M -6 0 Q 0 -5 6 -1" stroke="#fda4af" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+                </g>
+                <!-- 左上飘飞小花瓣 -->
+                <path d="M -52 -28 C -58 -36, -46 -42, -40 -34 C -38 -28, -46 -24, -52 -28 Z" fill="#fb7185" stroke="#222" stroke-width="1.8"/>
+                <!-- 舞池流金微光星芒 -->
+                <path d="M 22 -28 L 24 -24 L 28 -22 L 24 -20 L 22 -16 L 20 -20 L 16 -22 L 20 -24 Z" fill="#fef08a"/>
+                <circle cx="-16" cy="-18" r="2.2" fill="#fef08a" opacity="0.9"/>
+                <circle cx="48" cy="-34" r="2" fill="#ffffff" opacity="0.85"/>
+                <circle cx="-8" cy="-34" r="1.6" fill="#fde047" opacity="0.8"/>
+            </g>`;
+        },
+        // 🃏 草花A牌与金怀表 (双子座·镜境茶会：完整居中安放于花茶杯腔安全区内，绝不被杯壁切掉！)
+        poker_and_watch: (containerBottom = 158, containerTop = 36, physics = {}) => {
+            const midY = (containerBottom + containerTop) / 2 + 12;
+            const spanX = Math.min(44, ((physics.width || 160) * 0.27));
+            return `
+            <g class="in-cup-item poker-watch-group" transform="translate(120, ${midY.toFixed(1)})">
+                <!-- 左侧：叠放的红心与草花A扑克牌 (完整展示不裁切) -->
+                <g transform="translate(${(-spanX).toFixed(1)}, 2) rotate(-14)">
+                    <!-- 后方微斜红心牌 -->
+                    <rect x="-14" y="-22" width="28" height="40" rx="3.5" fill="#fff1f2" stroke="#222" stroke-width="2.2" transform="translate(-5, 3) rotate(-10)"/>
+                    <!-- 前排草花A主牌 -->
+                    <rect x="-14" y="-22" width="28" height="40" rx="3.5" fill="#ffffff" stroke="#222" stroke-width="2.6"/>
+                    <text x="-10" y="-11" font-size="8.5" font-weight="900" fill="#1e1e1e" font-family="sans-serif">A</text>
+                    <circle cx="0" cy="-3" r="3.4" fill="#1e1e1e"/>
+                    <circle cx="-3.6" cy="2.2" r="3.4" fill="#1e1e1e"/>
+                    <circle cx="3.6" cy="2.2" r="3.4" fill="#1e1e1e"/>
+                    <polygon points="-1,2 1,2 2.4,8 -2.4,8" fill="#1e1e1e"/>
+                    <text x="5" y="15" font-size="7.5" font-weight="900" fill="#1e1e1e" font-family="sans-serif">A</text>
+                </g>
+                <!-- 右侧：复古鎏金怀表 (完整展示在右侧安全区) -->
+                <g transform="translate(${spanX.toFixed(1)}, 4) rotate(8)">
+                    <!-- 怀表顶环与表冠 -->
+                    <circle cx="0" cy="-21" r="4.5" fill="none" stroke="#ca8a04" stroke-width="2.6"/>
+                    <rect x="-3" y="-18" width="6" height="4" rx="1" fill="#facc15" stroke="#222" stroke-width="1.8"/>
+                    <!-- 鎏金表壳 -->
+                    <circle cx="0" cy="0" r="15.5" fill="#facc15" stroke="#222" stroke-width="2.8"/>
+                    <!-- 奶油白复古表盘 -->
+                    <circle cx="0" cy="0" r="11.5" fill="#fefce8" stroke="#222" stroke-width="1.8"/>
+                    <!-- 12/3/6/9 刻度与指针 -->
+                    <line x1="0" y1="-8.5" x2="0" y2="-10.5" stroke="#222" stroke-width="1.8"/>
+                    <line x1="0" y1="8.5" x2="0" y2="10.5" stroke="#222" stroke-width="1.8"/>
+                    <line x1="-8.5" y1="0" x2="-10.5" y2="0" stroke="#222" stroke-width="1.8"/>
+                    <line x1="8.5" y1="0" x2="10.5" y2="0" stroke="#222" stroke-width="1.8"/>
+                    <line x1="0" y1="0" x2="-1" y2="-6.5" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+                    <line x1="0" y1="0" x2="5.5" y2="2.5" stroke="#222" stroke-width="2" stroke-linecap="round"/>
+                    <circle cx="0" cy="0" r="1.8" fill="#222"/>
+                </g>
+                <!-- 仙境漂浮小星光与红心 -->
+                <path d="M 0 -22 L 2 -18 L 6 -16 L 2 -14 L 0 -10 L -2 -14 L -6 -16 L -2 -18 Z" fill="#fef08a" opacity="0.9"/>
+                <circle cx="-14" cy="22" r="2" fill="#f9a8d4" opacity="0.85"/>
+                <circle cx="16" cy="-18" r="2" fill="#ffffff" opacity="0.85"/>
+            </g>`;
+        },
+        // 🪸 海星珊瑚彩贝 (巨蟹座·人鱼潮汐：精准坐落鱼缸弧底，珍珠贝壳 + 多枝鹿角珊瑚 + 立体金海星 + 气泡)
+        pink_seashell_coral: (containerBottom = 182, containerTop = 48) => {
+            const baseY = containerBottom - 16;
+            return `
+            <g class="in-cup-item pink-seashell-coral-group" transform="translate(120, ${baseY.toFixed(1)})">
+                <!-- 底部柔美浅色细沙波纹 -->
+                <path d="M -68 12 Q -25 2 18 8 T 68 10 L 68 20 L -68 20 Z" fill="#fef3c7" opacity="0.55"/>
+                <!-- 左下粉嫩珍珠扇贝 -->
+                <g transform="translate(-44, 0) rotate(-6)">
+                    <path d="M -20 10 C -24 -6, -12 -20, 0 -18 C 12 -20, 24 -6, 20 10 Q 0 14 -20 10 Z" fill="#fda4af" stroke="#222" stroke-width="2.6" stroke-linejoin="round"/>
+                    <path d="M 0 10 L -11 -11 M 0 10 L -4 -16 M 0 10 L 4 -16 M 0 10 L 11 -11" stroke="#e11d48" stroke-width="1.5" opacity="0.65"/>
+                    <!-- 闪亮小珍珠 -->
+                    <circle cx="0" cy="3" r="4.2" fill="#fffbeb" stroke="#222" stroke-width="1.6"/>
+                    <circle cx="-1.3" cy="1.8" r="1.4" fill="#ffffff"/>
+                </g>
+                <!-- 右下优雅多分支粉红鹿角珊瑚 -->
                 <g transform="translate(46, -2)">
-                    <path d="M -8 18 C -6 6, -14 0, -12 -8 C -10 -14, -4 -12, -2 -6 C 0 4, 4 4, 6 -4 C 8 -10, 14 -8, 12 -2 C 10 6, 12 12, 8 18 Z" 
+                    <path d="M -6 14 C -8 4, -18 -2, -16 -12 C -14 -18, -7 -16, -6 -9 C -4 -2, 0 -6, 1 -16 C 2 -23, 9 -22, 8 -14 C 7 -6, 12 -8, 16 -14 C 21 -18, 25 -12, 19 -5 C 14 2, 12 8, 8 14 Z"
                           fill="#fb7185" stroke="#222" stroke-width="2.5" stroke-linejoin="round"/>
+                    <path d="M -12 -10 Q -8 -4 -4 6 M 4 -15 Q 3 -4 2 8" stroke="#fecdd3" stroke-width="1.6" stroke-linecap="round" fill="none"/>
                 </g>
-                <!-- 底部金黄萌萌小海星 -->
-                <g transform="translate(5, 12)">
-                    <polygon points="0,-8 2.5,-2.5 8,-2 4,2.5 5.5,8 0,5 -5.5,8 -4,2.5 -8,-2 -2.5,-2.5" 
-                             fill="#facc15" stroke="#222" stroke-width="2"/>
-                    <circle cx="0" cy="0" r="1.5" fill="#eab308"/>
+                <!-- 底部中央立体金黄海星 -->
+                <g transform="translate(2, 4) rotate(8)">
+                    <polygon points="0,-11 3.4,-3.4 11,-2.6 5.2,2.8 6.8,10.5 0,6.5 -6.8,10.5 -5.2,2.8 -11,-2.6 -3.4,-3.4"
+                             fill="#facc15" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+                    <circle cx="0" cy="0" r="2.2" fill="#f59e0b"/>
+                    <circle cx="0" cy="-5.5" r="1" fill="#fef9c3"/>
+                    <circle cx="4.5" cy="-1.2" r="1" fill="#fef9c3"/>
+                    <circle cx="-4.5" cy="-1.2" r="1" fill="#fef9c3"/>
                 </g>
                 <!-- 晶莹上升气泡 -->
-                <circle cx="-16" cy="-8" r="4" fill="#ffffff" opacity="0.75" stroke="#38bdf8" stroke-width="1.5"/>
-                <circle cx="20" cy="-16" r="3" fill="#ffffff" opacity="0.8" stroke="#38bdf8" stroke-width="1.2"/>
-            </g>
-        `,
-        // 🦁 荣耀石剪影与金箔 (狮子座与狮子王辛巴专属：非洲夕阳下荣耀石悬崖与小辛巴傲立黑剪影)
-        savanna_shadow: () => `
-            <g class="in-cup-item savanna-shadow-group" transform="translate(120, 108)">
-                <!-- 远景落日巨大红日 -->
-                <circle cx="-15" cy="-8" r="32" fill="#fef08a" opacity="0.65"/>
-                <!-- 荣耀石险峻悬崖 (向右探出尖角) -->
-                <path d="M -75 40 L -60 22 L -20 18 L 18 6 L 16 16 L -10 26 L -15 40 Z" fill="#291a10" stroke="#1c120c" stroke-width="2.2"/>
-                <!-- 悬崖尖端：幼狮辛巴傲立黑剪影 -->
-                <g transform="translate(14, -4) scale(0.75)">
-                    <!-- 辛巴身体与四肢 -->
-                    <path d="M -8 10 C -12 6, -10 -2, -4 -3 C 0 -4, 4 -2, 6 2 C 7 6, 9 8, 10 10 Z" fill="#291a10"/>
-                    <!-- 翘起的可爱小狮尾巴 -->
-                    <path d="M 8 7 C 12 5, 14 0, 15 -3" stroke="#291a10" stroke-width="2.5" stroke-linecap="round" fill="none"/>
-                    <!-- 昂起的小狮脑袋与耳朵 -->
-                    <circle cx="-4" cy="-6" r="4" fill="#291a10"/>
-                    <circle cx="-6" cy="-9" r="1.8" fill="#291a10"/>
-                    <circle cx="-2" cy="-9" r="1.8" fill="#291a10"/>
+                <circle cx="-22" cy="-26" r="4.5" fill="#ffffff" opacity="0.72" stroke="#0284c7" stroke-width="1.4"/>
+                <circle cx="24" cy="-34" r="3.5" fill="#ffffff" opacity="0.8" stroke="#0284c7" stroke-width="1.2"/>
+                <circle cx="-54" cy="-42" r="3" fill="#ffffff" opacity="0.75"/>
+                <circle cx="58" cy="-38" r="2.6" fill="#ffffff" opacity="0.75"/>
+            </g>`;
+        },
+        // 🦁 荣耀石剪影与金箔 (狮子座·荣耀王冠：精准坐落勃艮第杯大肚中下层，与上方笑脸清晰分离)
+        savanna_shadow: (containerBottom = 140, containerTop = 24) => {
+            const baseY = containerBottom - 16;
+            return `
+            <g class="in-cup-item savanna-shadow-group" transform="translate(120, ${baseY.toFixed(1)})">
+                <!-- 远景壮丽巨大落日红日与光晕 (居于中下腹) -->
+                <circle cx="-12" cy="-16" r="30" fill="#fef08a" opacity="0.52"/>
+                <circle cx="-12" cy="-16" r="20" fill="#fde047" opacity="0.65"/>
+                <!-- 远景非洲草原地平线与金合欢树剪影 -->
+                <path d="M -82 22 L 82 22 L 82 10 Q 30 6 -20 12 T -82 10 Z" fill="#451a03" opacity="0.88"/>
+                <g transform="translate(-52, 8)">
+                    <path d="M 0 6 L 0 -8 C -6 -10, -16 -9, -18 -13 C -19 -17, -6 -16, 0 -15 C 4 -17, 14 -16, 17 -13 C 19 -9, 7 -10, 0 -8 Z" fill="#291509"/>
                 </g>
-                <!-- 远方非洲金合欢树剪影 -->
-                <g transform="translate(-48, 16)">
-                    <path d="M 0 16 L 0 6 C -4 3, -12 4, -14 0 C -16 -4, -4 -3, 0 -2 C 2 -4, 8 -3, 14 0 C 16 4, 6 3, 0 6 Z" fill="#291a10"/>
+                <!-- 荣耀石险峻悬崖 (向右伸出标志性岩峰) -->
+                <path d="M -82 20 L -64 -2 L -24 -4 L 20 -20 L 22 -14 L -6 0 L -14 20 Z" fill="#291509" stroke="#1c0f07" stroke-width="2" stroke-linejoin="round"/>
+                <!-- 悬崖尖端：傲立凝望的幼狮辛巴剪影 -->
+                <g transform="translate(14, -27) scale(0.82)">
+                    <path d="M -9 10 C -11 4, -8 -2, -2 -3 C 3 -3, 7 0, 8 6 L 10 10 L 4 10 L 3 5 L -4 6 L -5 10 Z" fill="#291509"/>
+                    <path d="M -8 6 C -13 4, -15 -1, -12 -5" stroke="#291509" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+                    <circle cx="4" cy="-6" r="4.2" fill="#291509"/>
+                    <circle cx="2" cy="-10" r="1.8" fill="#291509"/>
+                    <circle cx="6.5" cy="-9.5" r="1.8" fill="#291509"/>
                 </g>
-            </g>
-        `,
-        // 🌲 初雪松林剪影 (处女座与白雪公主专属：深绿雪松林与落雪大红苹果)
-        pine_forest_shadow: () => `
-            <g class="in-cup-item pine-forest-shadow-group" transform="translate(120, 165)">
-                <!-- 左侧松树 -->
-                <g transform="translate(-42, 6)">
-                    <polygon points="0,-24 8,-12 4,-12 11,0 6,0 14,14 -14,14 -6,0 -11,0 -4,-12 -8,-12" fill="#14532d" stroke="#222" stroke-width="2.2"/>
-                    <!-- 松枝上的积雪 -->
-                    <path d="M -8 14 Q 0 10 8 14 L 6 12 Q 0 8 -6 12 Z" fill="#ffffff"/>
+                <!-- 飞舞璀璨金箔碎片 -->
+                <polygon points="48,-24 53,-21 49,-16 45,-19" fill="#fef08a" opacity="0.9"/>
+                <polygon points="62,-6 66,-3 62,1 58,-2" fill="#fde047" opacity="0.85"/>
+                <polygon points="-38,-38 -34,-35 -37,-31 -41,-34" fill="#fef08a" opacity="0.85"/>
+                <circle cx="38" cy="-34" r="2" fill="#ffffff" opacity="0.8"/>
+            </g>`;
+        },
+        // 🌲 初雪松林剪影 (处女座·苹果初雪：精准坐底厚底玻璃杯，多层次覆雪冬松森林 + 飘雪 + 红苹果)
+        pine_forest_shadow: (containerBottom = 206, containerTop = 26) => {
+            const baseY = containerBottom - 16;
+            return `
+            <g class="in-cup-item pine-forest-shadow-group" transform="translate(120, ${baseY.toFixed(1)})">
+                <!-- 远处柔和雪丘剪影 -->
+                <path d="M -94 16 Q -45 -2 0 10 T 94 8 L 94 22 L -94 22 Z" fill="#7f1d1d" opacity="0.45"/>
+                <!-- 远景小雪松 (增加森林纵深) -->
+                <g transform="translate(-72, 2) scale(0.75)" opacity="0.85">
+                    <polygon points="0,-32 10,-16 5,-16 14,-2 8,-2 17,14 -17,14 -8,-2 -14,-2 -5,-16 -10,-16" fill="#064e3b" stroke="#1e293b" stroke-width="2"/>
                 </g>
-                <!-- 右侧两棵错落松树 -->
-                <g transform="translate(36, 4)">
-                    <polygon points="0,-28 9,-14 5,-14 12,0 7,0 15,16 -15,16 -7,0 -12,0 -5,-14 -9,-14" fill="#166534" stroke="#222" stroke-width="2.2"/>
-                    <path d="M -9 16 Q 0 11 9 16 L 7 13 Q 0 9 -7 13 Z" fill="#ffffff"/>
+                <g transform="translate(72, 0) scale(0.8)" opacity="0.85">
+                    <polygon points="0,-34 10,-17 5,-17 14,-2 8,-2 17,14 -17,14 -8,-2 -14,-2 -5,-17 -10,-17" fill="#064e3b" stroke="#1e293b" stroke-width="2"/>
                 </g>
-                <g transform="translate(56, 10) scale(0.75)">
-                    <polygon points="0,-22 8,-11 4,-11 11,0 6,0 13,13 -13,13 -6,0 -11,0 -4,-11 -8,-11" fill="#14532d" stroke="#222" stroke-width="2"/>
+                <!-- 近景左侧高大覆雪松树 -->
+                <g transform="translate(-48, 0)">
+                    <rect x="-3.5" y="10" width="7" height="8" fill="#451a03"/>
+                    <polygon points="0,-38 11,-20 6,-20 15,-4 9,-4 19,12 -19,12 -9,-4 -15,-4 -6,-20 -11,-20" fill="#14532d" stroke="#222" stroke-width="2.3" stroke-linejoin="round"/>
+                    <!-- 树梢层层积雪 -->
+                    <path d="M 0 -38 L 6 -27 Q 0 -24 -6 -27 Z" fill="#ffffff"/>
+                    <path d="M -10 -15 Q 0 -10 10 -15 L 8 -12 Q 0 -7 -8 -12 Z" fill="#ffffff" opacity="0.92"/>
+                    <path d="M -14 2 Q 0 7 14 2 L 12 6 Q 0 10 -12 6 Z" fill="#ffffff" opacity="0.92"/>
                 </g>
-                <!-- 林间红苹果 -->
-                <g transform="translate(-18, 12)">
-                    <circle cx="0" cy="0" r="7.5" fill="#ef4444" stroke="#222" stroke-width="2"/>
-                    <path d="M 0 -7 C 2 -10, 5 -10, 4 -7" stroke="#78350f" stroke-width="1.8" fill="none"/>
-                    <circle cx="-2.5" cy="-2.5" r="1.8" fill="#ffffff"/>
+                <!-- 近景右侧错落覆雪松树 -->
+                <g transform="translate(44, -2)">
+                    <rect x="-3.5" y="12" width="7" height="8" fill="#451a03"/>
+                    <polygon points="0,-42 12,-22 6,-22 17,-4 10,-4 21,14 -21,14 -10,-4 -17,-4 -6,-22 -12,-22" fill="#166534" stroke="#222" stroke-width="2.3" stroke-linejoin="round"/>
+                    <path d="M 0 -42 L 7 -30 Q 0 -27 -7 -30 Z" fill="#ffffff"/>
+                    <path d="M -11 -16 Q 0 -11 11 -16 L 9 -13 Q 0 -8 -9 -13 Z" fill="#ffffff" opacity="0.92"/>
+                    <path d="M -15 2 Q 0 8 15 2 L 13 6 Q 0 11 -13 6 Z" fill="#ffffff" opacity="0.92"/>
                 </g>
-            </g>
-        `,
-        // 🌸 悬浮玫瑰花瓣 (天秤座与睡美人爱洛专属：层叠漂浮在粉晶露中的娇嫩玫瑰花蕾)
-        rose_petals_layer: () => `
-            <g class="in-cup-item rose-petals-layer-group" transform="translate(120, 100)">
-                <!-- 层叠散布的花苞 1 -->
-                <g transform="translate(-15, -28)">
-                    <circle cx="0" cy="0" r="8" fill="#fda4af" stroke="#222" stroke-width="2"/>
-                    <path d="M -4 -2 C -2 -6, 4 -6, 5 -1 C 5 3, 1 5, -2 4 Z" fill="#f43f5e" stroke="#222" stroke-width="1.5"/>
-                    <circle cx="0" cy="0" r="1" fill="#ffffff"/>
+                <!-- 雪地中央红苹果 -->
+                <g transform="translate(-8, 6)">
+                    <path d="M -9 2 C -10 -7, -3 -10, 0 -6 C 3 -10, 10 -7, 9 2 C 8 9, -8 9, -9 2 Z" fill="#ef4444" stroke="#222" stroke-width="2.2"/>
+                    <path d="M 0 -6 Q 2 -11 5 -12" stroke="#78350f" stroke-width="2" stroke-linecap="round" fill="none"/>
+                    <path d="M 2 -10 C 6 -12, 9 -10, 7 -7 C 5 -6, 3 -8, 2 -10 Z" fill="#22c55e" stroke="#222" stroke-width="1.2"/>
+                    <circle cx="-3.5" cy="-2" r="2" fill="#ffffff" opacity="0.85"/>
                 </g>
-                <!-- 花苞 2 -->
-                <g transform="translate(16, -10)">
-                    <circle cx="0" cy="0" r="9" fill="#f43f5e" stroke="#222" stroke-width="2"/>
-                    <path d="M -5 -3 C -3 -7, 4 -7, 5 -2 C 6 2, 2 5, -2 4 Z" fill="#fb7185" stroke="#222" stroke-width="1.5"/>
+                <!-- 林间轻飘初雪光点 -->
+                <circle cx="-20" cy="-42" r="2.4" fill="#ffffff" opacity="0.85"/>
+                <circle cx="18" cy="-54" r="2.8" fill="#ffffff" opacity="0.8"/>
+                <circle cx="-68" cy="-58" r="2.2" fill="#ffffff" opacity="0.75"/>
+                <circle cx="66" cy="-46" r="2.5" fill="#ffffff" opacity="0.85"/>
+                <circle cx="6" cy="-26" r="1.8" fill="#ffffff" opacity="0.8"/>
+            </g>`;
+        },
+        // 🌸 悬浮玫瑰花瓣 (天秤座·蔷薇晨梦：错落舒展在整个修长香槟杯中下层，告别堆叠在杯顶！)
+        rose_petals_layer: (containerBottom = 146, containerTop = 22) => {
+            const spanH = containerBottom - containerTop;
+            const y1 = containerTop + spanH * 0.28;
+            const y2 = containerTop + spanH * 0.56;
+            const y3 = containerTop + spanH * 0.82;
+            return `
+            <g class="in-cup-item rose-petals-layer-group">
+                <!-- 上层柔粉玫瑰花蕾与轻飘花瓣 -->
+                <g transform="translate(106, ${y1.toFixed(1)}) rotate(-12)">
+                    <circle cx="0" cy="0" r="7.5" fill="#fda4af" stroke="#222" stroke-width="2"/>
+                    <path d="M -4 -2 C -2 -6, 4 -6, 5 -1 C 5 3, 1 5, -2 4 Z" fill="#f43f5e" stroke="#222" stroke-width="1.4"/>
                     <circle cx="-1" cy="-1" r="1.2" fill="#ffffff"/>
                 </g>
-                <!-- 花苞 3 -->
-                <g transform="translate(-8, 14)">
-                    <circle cx="0" cy="0" r="8.5" fill="#fb7185" stroke="#222" stroke-width="2"/>
-                    <path d="M -4 -2 C -2 -6, 3 -6, 4 -1 C 4 3, 1 5, -2 4 Z" fill="#fda4af" stroke="#222" stroke-width="1.5"/>
+                <path d="M 134 ${(y1 + 6).toFixed(1)} C 142 ${(y1 + 1).toFixed(1)}, 145 ${(y1 + 9).toFixed(1)}, 138 ${(y1 + 13).toFixed(1)} C 132 ${(y1 + 13).toFixed(1)}, 130 ${(y1 + 8).toFixed(1)}, 134 ${(y1 + 6).toFixed(1)} Z" fill="#ffe4e6" stroke="#222" stroke-width="1.6"/>
+                <!-- 中层飘落花瓣 (避开笑脸正中，优雅分布左右) -->
+                <path d="M 96 ${(y2 + 4).toFixed(1)} C 90 ${(y2 - 2).toFixed(1)}, 95 ${(y2 - 9).toFixed(1)}, 102 ${(y2 - 4).toFixed(1)} C 105 ${(y2 + 1).toFixed(1)}, 101 ${(y2 + 7).toFixed(1)}, 96 ${(y2 + 4).toFixed(1)} Z" fill="#fb7185" stroke="#222" stroke-width="1.6"/>
+                <path d="M 140 ${(y2 + 10).toFixed(1)} C 147 ${(y2 + 5).toFixed(1)}, 150 ${(y2 + 13).toFixed(1)}, 143 ${(y2 + 18).toFixed(1)} C 137 ${(y2 + 18).toFixed(1)}, 136 ${(y2 + 13).toFixed(1)}, 140 ${(y2 + 10).toFixed(1)} Z" fill="#fda4af" stroke="#222" stroke-width="1.6"/>
+                <!-- 底层饱满粉红玫瑰与细密上升气泡 -->
+                <g transform="translate(118, ${y3.toFixed(1)}) rotate(8)">
+                    <circle cx="0" cy="0" r="8.5" fill="#f43f5e" stroke="#222" stroke-width="2.1"/>
+                    <path d="M -5 -3 C -3 -7, 4 -7, 5 -2 C 6 2, 2 5, -2 4 Z" fill="#fda4af" stroke="#222" stroke-width="1.4"/>
+                    <circle cx="-1" cy="-1" r="1.4" fill="#ffffff"/>
                 </g>
-                <!-- 飘飞花瓣 -->
-                <path d="M -22 0 C -28 -6, -24 -12, -18 -8 C -14 -4, -16 4, -22 0 Z" fill="#ffe4e6" stroke="#222" stroke-width="1.8"/>
-                <path d="M 24 16 C 30 10, 32 18, 26 22 C 20 22, 20 18, 24 16 Z" fill="#fda4af" stroke="#222" stroke-width="1.8"/>
-            </g>
-        `,
-        // 🏰 荆棘黑城堡剪影 (天蝎座与黑魔女专属：黑色哥特尖塔城堡、尖锐荆棘刺与幽绿鬼火)
-        thorn_castle: () => `
-            <g class="in-cup-item thorn-castle-group" transform="translate(120, 145)">
-                <!-- 幽暗哥特尖顶黑城堡 -->
-                <polygon points="0,-36 8,-12 -8,-12" fill="#170d24" stroke="#000" stroke-width="2"/>
-                <polygon points="-16,-24 -8,-6 -24,-6" fill="#170d24" stroke="#000" stroke-width="2"/>
-                <polygon points="16,-24 24,-6 8,-6" fill="#170d24" stroke="#000" stroke-width="2"/>
-                <rect x="-30" y="-6" width="60" height="28" fill="#170d24" stroke="#000" stroke-width="2"/>
-                <!-- 城堡城垛 -->
-                <rect x="-28" y="-12" width="6" height="8" fill="#170d24"/>
-                <rect x="-14" y="-12" width="6" height="8" fill="#170d24"/>
-                <rect x="8" y="-12" width="6" height="8" fill="#170d24"/>
-                <rect x="22" y="-12" width="6" height="8" fill="#170d24"/>
-                <!-- 尖锐蔓延黑荆棘 -->
-                <path d="M -48 18 C -36 10, -28 -12, -42 -18" stroke="#170d24" stroke-width="3.5" stroke-linecap="round" fill="none"/>
-                <path d="M 48 18 C 36 10, 28 -12, 42 -18" stroke="#170d24" stroke-width="3.5" stroke-linecap="round" fill="none"/>
-                <!-- 幽绿魔火荧光微粒 -->
-                <circle cx="-18" cy="-2" r="3" fill="#22c55e" opacity="0.85" class="glow-pulse-circle"/>
-                <circle cx="18" cy="-2" r="3" fill="#22c55e" opacity="0.85" class="glow-pulse-circle"/>
-                <circle cx="0" cy="-20" r="2.5" fill="#4ade80" opacity="0.9"/>
-            </g>
-        `,
-        // 🕌 苏丹金殿与流苏 (射手座与阿拉丁专属：金色穹顶宫殿、椰树剪影与杯侧金流苏)
-        arabian_palace_tassel: () => `
-            <g class="in-cup-item arabian-palace-tassel-group" transform="translate(120, 110)">
-                <!-- 夜空背景金月牙 -->
-                <path d="M -45 -22 A 10 10 0 0 0 -35 -8 A 12 12 0 0 1 -45 -22 Z" fill="#fde047" stroke="#222" stroke-width="1.8"/>
-                <!-- 金色圆顶宫殿群 (洋葱头穹顶) -->
-                <g transform="translate(18, 5)">
-                    <!-- 主殿洋葱头大穹顶 -->
-                    <path d="M 0 -22 C -6 -14, -10 -10, -10 -2 L 10 -2 C 10 -10, 6 -14, 0 -22 Z" fill="#facc15" stroke="#222" stroke-width="2"/>
-                    <rect x="-10" y="-2" width="20" height="22" fill="#eab308" stroke="#222" stroke-width="2"/>
-                    <path d="M -5 20 A 5 7 0 0 1 5 20 Z" fill="#1e1e1e"/>
-                    <!-- 侧殿小圆顶与宣礼塔 -->
-                    <path d="M -18 -14 C -22 -8, -24 -4, -24 0 L -12 0 C -12 -4, -14 -8, -18 -14 Z" fill="#facc15" stroke="#222" stroke-width="1.6"/>
-                    <rect x="-24" y="0" width="12" height="20" fill="#ca8a04" stroke="#222" stroke-width="1.8"/>
-                    <line x1="22" y1="-26" x2="22" y2="20" stroke="#facc15" stroke-width="3"/>
+                <g transform="translate(101, ${(y3 - 4).toFixed(1)})">
+                    <path d="M -5 2 C -8 -3, -2 -7, 3 -3 C 5 1, 0 5, -5 2 Z" fill="#ffe4e6" stroke="#222" stroke-width="1.5"/>
                 </g>
-                <!-- 剪影椰子树 -->
-                <g transform="translate(-25, 12)">
-                    <path d="M 0 14 Q -4 0 2 -12" stroke="#222" stroke-width="2.5" fill="none"/>
-                    <path d="M 2 -12 Q -8 -16 -12 -12 M 2 -12 Q -4 -20 0 -22 M 2 -12 Q 10 -18 12 -12 M 2 -12 Q 8 -6 10 -2" stroke="#222" stroke-width="2" fill="none"/>
+                <circle cx="136" cy="${(y3 - 10).toFixed(1)}" r="2.6" fill="#ffffff" opacity="0.85"/>
+                <circle cx="104" cy="${(y2 - 14).toFixed(1)}" r="2.2" fill="#ffffff" opacity="0.8"/>
+                <circle cx="132" cy="${(y1 - 8).toFixed(1)}" r="2" fill="#ffffff" opacity="0.8"/>
+            </g>`;
+        },
+        // 🏰 荆棘黑城堡剪影 (天蝎座·暗夜魔咒：精准坐落水晶球下弧，紫银高光哥特尖塔 + 幽绿亮窗 + 荆棘魔火，轮廓清晰绝不黑成一团！)
+        thorn_castle: (containerBottom = 180, containerTop = 56) => {
+            const baseY = containerBottom - 16;
+            return `
+            <g class="in-cup-item thorn-castle-group" transform="translate(120, ${baseY.toFixed(1)})">
+                <!-- 城堡背后幽绿魔法雾气光晕 (让黑色城堡剪影极其醒目) -->
+                <ellipse cx="0" cy="-14" rx="44" ry="20" fill="#22c55e" opacity="0.24"/>
+                <!-- 蔓延带刺荆棘藤蔓 -->
+                <path d="M -52 6 C -42 -2, -32 -16, -44 -28 M -42 -6 L -50 -10 M -37 -18 L -30 -22" stroke="#1e102e" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+                <path d="M 52 6 C 42 -2, 32 -16, 44 -28 M 42 -6 L 50 -10 M 37 -18 L 30 -22" stroke="#1e102e" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+                <!-- 哥特尖顶三塔城堡 (配紫罗兰轮廓线清晰勾勒) -->
+                <polygon points="0,-48 9,-16 -9,-16" fill="#170b24" stroke="#a855f7" stroke-width="1.6" stroke-linejoin="round"/>
+                <polygon points="-20,-34 -11,-10 -29,-10" fill="#170b24" stroke="#a855f7" stroke-width="1.5" stroke-linejoin="round"/>
+                <polygon points="20,-34 29,-10 11,-10" fill="#170b24" stroke="#a855f7" stroke-width="1.5" stroke-linejoin="round"/>
+                <!-- 城堡主体城墙与城垛 -->
+                <rect x="-32" y="-12" width="64" height="28" rx="2" fill="#170b24" stroke="#a855f7" stroke-width="1.6"/>
+                <rect x="-28" y="-17" width="7" height="6" fill="#170b24" stroke="#a855f7" stroke-width="1.2"/>
+                <rect x="-14" y="-17" width="7" height="6" fill="#170b24" stroke="#a855f7" stroke-width="1.2"/>
+                <rect x="7" y="-17" width="7" height="6" fill="#170b24" stroke="#a855f7" stroke-width="1.2"/>
+                <rect x="21" y="-17" width="7" height="6" fill="#170b24" stroke="#a855f7" stroke-width="1.2"/>
+                <!-- 城堡幽绿发光尖拱门与高塔魔窗 -->
+                <path d="M -6 16 L -6 4 Q 0 -3 6 4 L 6 16 Z" fill="#4ade80" opacity="0.88"/>
+                <rect x="-22" y="-6" width="5" height="9" rx="2.5" fill="#4ade80" opacity="0.85"/>
+                <rect x="17" y="-6" width="5" height="9" rx="2.5" fill="#4ade80" opacity="0.85"/>
+                <circle cx="0" cy="-26" r="2.8" fill="#86efac"/>
+                <!-- 漂浮幽绿魔火微粒 -->
+                <circle cx="-36" cy="-34" r="3" fill="#4ade80" opacity="0.88"/>
+                <circle cx="36" cy="-34" r="3" fill="#4ade80" opacity="0.88"/>
+                <circle cx="-18" cy="-46" r="2" fill="#bbf7d0" opacity="0.85"/>
+                <circle cx="18" cy="-46" r="2" fill="#bbf7d0" opacity="0.85"/>
+            </g>`;
+        },
+        // 🕌 苏丹金殿与流苏 (射手座·星野魔毯：精准适配马提尼倒三角杯腔中下层 + 阿格拉巴金殿 + 绯红金穗魔毯流苏 + 星空)
+        arabian_palace_tassel: (containerBottom = 142, containerTop = 24) => {
+            const baseY = containerBottom - 22;
+            return `
+            <g class="in-cup-item arabian-palace-tassel-group" transform="translate(120, ${baseY.toFixed(1)})">
+                <!-- 星空点缀 -->
+                <circle cx="-42" cy="-58" r="2" fill="#fef08a" opacity="0.9"/>
+                <circle cx="46" cy="-54" r="2.2" fill="#fef08a" opacity="0.9"/>
+                <path d="M -52 -42 L -50 -38 L -46 -36 L -50 -34 L -52 -30 L -54 -34 L -58 -36 L -54 -38 Z" fill="#fde047" opacity="0.9"/>
+                <path d="M 52 -36 L 54 -33 L 57 -31 L 54 -29 L 52 -26 L 50 -29 L 47 -31 L 50 -33 Z" fill="#fde047" opacity="0.9"/>
+                <!-- 居中苏丹黄金洋葱顶宫殿群 (贴合马提尼锥形杯底，与上方笑脸清晰分离) -->
+                <g transform="translate(0, 0) scale(0.92)">
+                    <!-- 两侧细长宣礼塔 -->
+                    <rect x="-27" y="-22" width="5" height="26" fill="#eab308" stroke="#222" stroke-width="1.6"/>
+                    <path d="M -24.5 -30 C -27 -26, -28 -24, -28 -22 L -21 -22 C -21 -24, -22 -26, -24.5 -30 Z" fill="#fde047" stroke="#222" stroke-width="1.4"/>
+                    <rect x="22" y="-22" width="5" height="26" fill="#eab308" stroke="#222" stroke-width="1.6"/>
+                    <path d="M 24.5 -30 C 22 -26, 21 -24, 21 -22 L 28 -22 C 28 -24, 27 -26, 24.5 -30 Z" fill="#fde047" stroke="#222" stroke-width="1.4"/>
+                    <!-- 中央大洋葱头金穹顶与主殿 -->
+                    <path d="M 0 -32 C -9 -22, -14 -16, -13 -6 L 13 -6 C 14 -16, 9 -22, 0 -32 Z" fill="#facc15" stroke="#222" stroke-width="2.1" stroke-linejoin="round"/>
+                    <line x1="0" y1="-32" x2="0" y2="-38" stroke="#fde047" stroke-width="2" stroke-linecap="round"/>
+                    <rect x="-15" y="-6" width="30" height="20" fill="#eab308" stroke="#222" stroke-width="2"/>
+                    <!-- 阿拉伯尖拱门 -->
+                    <path d="M -6 14 L -6 4 Q 0 -2 6 4 L 6 14 Z" fill="#1e293b"/>
+                    <!-- 绯红金边魔毯与左右垂坠金流苏 (坐落在宫殿下方) -->
+                    <path d="M -22 14 Q 0 19 22 14 L 18 20 Q 0 24 -18 20 Z" fill="#dc2626" stroke="#222" stroke-width="1.8"/>
+                    <path d="M -16 16 Q 0 20 16 16" stroke="#fde047" stroke-width="1.4" fill="none"/>
+                    <line x1="-18" y1="20" x2="-21" y2="26" stroke="#fde047" stroke-width="2" stroke-linecap="round"/>
+                    <line x1="18" y1="20" x2="21" y2="26" stroke="#fde047" stroke-width="2" stroke-linecap="round"/>
                 </g>
-            </g>
-        `,
-        // ❄️ 冰雪城堡剪影 (摩羯座与艾莎女王专属：阿伦戴尔冰雕尖塔与冰晶)
-        ice_castle_shadow: () => `
-            <g class="in-cup-item ice-castle-shadow-group" transform="translate(120, 115)">
-                <!-- 冰雪大城堡通透尖峰 -->
-                <polygon points="0,-42 12,-6 -12,-6" fill="#e0f2fe" opacity="0.8" stroke="#38bdf8" stroke-width="2.5"/>
-                <polygon points="0,-40 6,-8 -6,-8" fill="#ffffff" opacity="0.9"/>
-                <polygon points="-18,-28 -8,-2 -26,-2" fill="#bae6fd" opacity="0.75" stroke="#38bdf8" stroke-width="2"/>
-                <polygon points="18,-28 26,-2 8,-2" fill="#bae6fd" opacity="0.75" stroke="#38bdf8" stroke-width="2"/>
-                <!-- 城堡底部冰城墙 -->
-                <rect x="-35" y="-2" width="70" height="26" fill="#7dd3fc" opacity="0.7" stroke="#222" stroke-width="2.5"/>
-                <!-- 璀璨反光星芒 -->
-                <polygon points="-28,-18 -26,-15 -28,-12 -30,-15" fill="#ffffff"/>
-                <polygon points="28,-18 30,-15 28,-12 26,-15" fill="#ffffff"/>
-                <polygon points="0,-48 2,-44 0,-40 -2,-44" fill="#ffffff"/>
-            </g>
-        `,
-        // 🐚 热带海礁彩贝 (水瓶座与莫阿娜专属：海螺壳、海星与热带海藻团)
-        lagoon_shell: () => `
-            <g class="in-cup-item lagoon-shell-group" transform="translate(120, 138)">
-                <!-- 左侧金黄螺旋海螺壳 -->
-                <g transform="translate(-36, 6)">
-                    <path d="M -12 8 C -16 -4, -6 -14, 4 -12 C 14 -10, 16 0, 12 8 Z" fill="#fde047" stroke="#222" stroke-width="2.5"/>
-                    <path d="M -6 6 C -4 0, 4 -2, 6 6" stroke="#ca8a04" stroke-width="2" fill="none"/>
+            </g>`;
+        },
+        // ❄️ 冰雪城堡剪影 (摩羯座·北山冰冕：精准坐底冰雕杯腔，与上方笑脸完美分层)
+        ice_castle_shadow: (containerBottom = 152, containerTop = 26) => {
+            const baseY = containerBottom - 12;
+            return `
+            <g class="in-cup-item ice-castle-shadow-group" transform="translate(120, ${baseY.toFixed(1)}) scale(0.92)">
+                <!-- 背后清透冰光晕 -->
+                <ellipse cx="0" cy="-16" rx="48" ry="22" fill="#ffffff" opacity="0.28"/>
+                <!-- 多层次高耸冰晶城堡尖塔 -->
+                <polygon points="-32,-26 -24,0 -40,0" fill="#bae6fd" stroke="#0284c7" stroke-width="1.8" stroke-linejoin="round"/>
+                <polygon points="32,-26 40,0 24,0" fill="#bae6fd" stroke="#0284c7" stroke-width="1.8" stroke-linejoin="round"/>
+                <polygon points="-17,-40 -8,-4 -26,-4" fill="#e0f2fe" stroke="#0284c7" stroke-width="2" stroke-linejoin="round"/>
+                <polygon points="17,-40 26,-4 8,-4" fill="#e0f2fe" stroke="#0284c7" stroke-width="2" stroke-linejoin="round"/>
+                <!-- 中央最高主冰塔 -->
+                <polygon points="0,-54 12,-6 -12,-6" fill="#f0f9ff" stroke="#0369a1" stroke-width="2.2" stroke-linejoin="round"/>
+                <polygon points="0,-51 5,-8 -2,-8" fill="#ffffff"/>
+                <!-- 城堡冰晶底座城墙与阶梯拱门 -->
+                <path d="M -42 -4 L 42 -4 L 38 14 Q 0 19 -38 14 Z" fill="#7dd3fc" stroke="#0369a1" stroke-width="2.2" stroke-linejoin="round"/>
+                <path d="M -8 15 L -8 2 Q 0 -6 8 2 L 8 15 Z" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.6"/>
+                <rect x="-28" y="0" width="6" height="9" rx="3" fill="#ffffff" opacity="0.85"/>
+                <rect x="22" y="0" width="6" height="9" rx="3" fill="#ffffff" opacity="0.85"/>
+                <!-- 冰晶星芒闪烁 -->
+                <path d="M 0 -62 L 2 -58 L 6 -56 L 2 -54 L 0 -50 L -2 -54 L -6 -56 L -2 -58 Z" fill="#ffffff"/>
+                <path d="M -38 -36 L -36 -33 L -33 -31 L -36 -29 L -38 -26 L -40 -29 L -43 -31 L -40 -33 Z" fill="#ffffff" opacity="0.9"/>
+                <path d="M 38 -36 L 40 -33 L 43 -31 L 40 -29 L 38 -26 L 36 -29 L 33 -31 L 36 -33 Z" fill="#ffffff" opacity="0.9"/>
+            </g>`;
+        },
+        // 🐚 热带海礁彩贝 (水瓶座·倒悬碧海：精准贴合双曲海浪杯底，暖金螺旋海螺 + 柔美摇曳水草 + 粉珊瑚 + 气泡)
+        lagoon_shell: (containerBottom = 158, containerTop = 28) => {
+            const baseY = containerBottom - 16;
+            return `
+            <g class="in-cup-item lagoon-shell-group" transform="translate(120, ${baseY.toFixed(1)})">
+                <!-- 底部浅砂海礁基线 -->
+                <path d="M -58 12 Q 0 4 58 12 L 54 18 L -54 18 Z" fill="#fef08a" opacity="0.45"/>
+                <!-- 左侧暖金螺旋大海螺 -->
+                <g transform="translate(-34, 2) rotate(-8)">
+                    <path d="M -14 8 C -17 -5, -7 -15, 5 -12 C 15 -10, 17 1, 12 8 Q 0 12 -14 8 Z" fill="#fde047" stroke="#222" stroke-width="2.4" stroke-linejoin="round"/>
+                    <path d="M -7 5 C -6 -2, 2 -6, 6 -2 C 9 1, 5 6, 1 5 C -2 4, -1 0, 2 0" stroke="#b45309" stroke-width="2" stroke-linecap="round" fill="none"/>
                 </g>
-                <!-- 嫩绿水草海藻团 -->
-                <g transform="translate(2, 8)">
-                    <circle cx="0" cy="0" r="9" fill="#4ade80" stroke="#222" stroke-width="2.2"/>
-                    <circle cx="-6" cy="4" r="6" fill="#22c55e" stroke="#222" stroke-width="2"/>
-                    <circle cx="6" cy="3" r="6" fill="#16a34a" stroke="#222" stroke-width="2"/>
+                <!-- 中央柔美摇曳青翠水草海带 (告别三颗圆泡泡) -->
+                <g transform="translate(0, 12)">
+                    <path d="M -8 2 C -14 -8, -4 -16, -9 -26 C -4 -20, 0 -10, -2 2 Z" fill="#16a34a" stroke="#222" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M 0 2 C -4 -10, 8 -18, 2 -30 C 9 -22, 10 -10, 5 2 Z" fill="#22c55e" stroke="#222" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M 8 2 C 12 -6, 18 -14, 13 -22 C 19 -16, 18 -6, 12 2 Z" fill="#4ade80" stroke="#222" stroke-width="1.9" stroke-linejoin="round"/>
                 </g>
-                <!-- 右侧珊瑚与彩贝 -->
-                <g transform="translate(38, 2)">
-                    <path d="M -8 14 C -6 4, -12 0, -8 -8 C -4 -12, 4 -4, 4 4 C 8 -2, 12 4, 8 14 Z" fill="#fb7185" stroke="#222" stroke-width="2.2"/>
+                <!-- 右侧热带粉珊瑚与小珍珠贝 -->
+                <g transform="translate(36, 0)">
+                    <path d="M -6 12 C -8 2, -14 -4, -10 -12 C -6 -16, 0 -10, 1 -4 C 4 -12, 12 -12, 11 -4 C 10 4, 11 8, 7 12 Z" fill="#fb7185" stroke="#222" stroke-width="2.3" stroke-linejoin="round"/>
+                    <circle cx="-12" cy="8" r="3.5" fill="#f9a8d4" stroke="#222" stroke-width="1.6"/>
                 </g>
-            </g>
-        `,
-        // 🏮 水灯倒影与城堡 (双鱼座与长发公主专属：水波微型孔明灯倒影与王国城堡剪影)
-        water_lanterns_castle: () => `
-            <g class="in-cup-item water-lanterns-castle-group" transform="translate(120, 110)">
-                <!-- 远景科洛纳王国城堡深紫剪影 -->
-                <g transform="translate(32, -4)">
-                    <polygon points="0,-30 8,-8 -8,-8" fill="#3b0764" stroke="#222" stroke-width="1.8"/>
-                    <polygon points="-12,-18 -6,-2 -18,-2" fill="#3b0764" stroke="#222" stroke-width="1.6"/>
-                    <rect x="-20" y="-2" width="36" height="24" fill="#3b0764" stroke="#222" stroke-width="1.8"/>
+                <!-- 晶莹气泡 -->
+                <circle cx="-22" cy="-24" r="3.8" fill="#ffffff" opacity="0.78" stroke="#15803d" stroke-width="1.2"/>
+                <circle cx="26" cy="-30" r="3" fill="#ffffff" opacity="0.82"/>
+            </g>`;
+        },
+        // 🏮 水灯倒影与城堡 (双鱼座·星灯绮梦：精准坐落星灯浅碟杯腔内，完整呈现深紫科罗纳王国城堡 + 暖金倒影水灯，绝不再被切掉！)
+        water_lanterns_castle: (containerBottom = 146, containerTop = 40) => {
+            const baseY = containerBottom - 16;
+            return `
+            <g class="in-cup-item water-lanterns-castle-group" transform="translate(120, ${baseY.toFixed(1)})">
+                <!-- 湖面极光暖金倒影波纹 -->
+                <ellipse cx="-24" cy="6" rx="22" ry="4" fill="#fde047" opacity="0.48"/>
+                <ellipse cx="6" cy="10" rx="14" ry="3" fill="#fef08a" opacity="0.4"/>
+                <!-- 右侧：完整深紫科罗纳王国尖塔城堡 -->
+                <g transform="translate(30, -2)">
+                    <polygon points="0,-36 7,-14 -7,-14" fill="#3b0764" stroke="#c084fc" stroke-width="1.4" stroke-linejoin="round"/>
+                    <polygon points="-14,-24 -8,-8 -20,-8" fill="#4c1d95" stroke="#c084fc" stroke-width="1.3" stroke-linejoin="round"/>
+                    <polygon points="14,-22 20,-8 8,-8" fill="#4c1d95" stroke="#c084fc" stroke-width="1.3" stroke-linejoin="round"/>
+                    <rect x="-22" y="-10" width="44" height="22" rx="2" fill="#3b0764" stroke="#c084fc" stroke-width="1.4"/>
+                    <!-- 城堡暖黄小灯窗 -->
+                    <rect x="-4" y="-3" width="8" height="10" rx="4" fill="#fde047" opacity="0.9"/>
+                    <circle cx="-13" cy="1" r="2.2" fill="#fef08a"/>
+                    <circle cx="13" cy="1" r="2.2" fill="#fef08a"/>
                 </g>
-                <!-- 水中泛着暖光的天灯倒影 1 (大) -->
-                <g transform="translate(-24, 0)">
-                    <rect x="-8" y="-10" width="16" height="20" rx="3" fill="#fbbf24" stroke="#222" stroke-width="2.2"/>
-                    <!-- 内部火焰光晕 -->
-                    <circle cx="0" cy="2" r="5" fill="#fef08a"/>
-                    <!-- 天灯顶部提梁 -->
-                    <path d="M -8 -8 Q 0 -13 8 -8" stroke="#ca8a04" stroke-width="1.8" fill="none"/>
+                <!-- 左侧：温暖发光水中天灯 1 (大) -->
+                <g transform="translate(-32, -8)">
+                    <circle cx="0" cy="0" r="16" fill="#fde047" opacity="0.28"/>
+                    <path d="M -8 -10 Q 0 -13 8 -10 L 6 10 Q 0 12 -6 10 Z" fill="#fbbf24" stroke="#222" stroke-width="2" stroke-linejoin="round"/>
+                    <circle cx="0" cy="1" r="4.5" fill="#fef9c3"/>
+                    <line x1="-6" y1="10" x2="6" y2="10" stroke="#b45309" stroke-width="1.8"/>
                 </g>
-                <!-- 小天灯倒影 2 (右上) -->
-                <g transform="translate(-4, -18) scale(0.65)">
-                    <rect x="-8" y="-10" width="16" height="20" rx="3" fill="#fde047" stroke="#222" stroke-width="2.5"/>
-                    <circle cx="0" cy="2" r="4.5" fill="#ffffff"/>
+                <!-- 中偏左：小天灯 2 (左移避开上方笑脸) -->
+                <g transform="translate(-56, -24) scale(0.68)">
+                    <circle cx="0" cy="0" r="14" fill="#fef08a" opacity="0.28"/>
+                    <path d="M -8 -10 Q 0 -13 8 -10 L 6 10 Q 0 12 -6 10 Z" fill="#fde047" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+                    <circle cx="0" cy="1" r="4.5" fill="#ffffff"/>
                 </g>
-                <!-- 极光水波倒影线 -->
-                <ellipse cx="-24" cy="16" rx="14" ry="2.5" fill="#fde047" opacity="0.6"/>
-            </g>
-        `
+                <!-- 湖面微光星点 -->
+                <circle cx="-54" cy="-22" r="2" fill="#fef08a" opacity="0.85"/>
+                <circle cx="4" cy="-42" r="2.2" fill="#ffffff" opacity="0.85"/>
+            </g>`;
+        }
     },
 
     // 4. 顶层封层与奶盖 (Foams & Top Layers) - 左右边缘全圆润曲线，无生硬直线
@@ -1531,35 +1733,39 @@ const SVG_ASSETS = {
                 </g>
             </g>
         `,
-        // 夜幕星云 (云里星)
+        // 夜幕星云 (射手座·星野魔毯：丝绒深蓝云卷 + 点点碎金星芒)
         night_cloud: () => `
             <g class="foam-layer-group night-cloud-group">
-                <!-- 左右圆润星云气泡，无直线 -->
                 <path d="M 24 28 
-                         C 40 12, 70 8, 92 20 
-                         C 115 5, 155 5, 175 18 
-                         C 195 10, 210 18, 216 26 
-                         C 226 31, 226 41, 216 46 
-                         C 170 52, 70 52, 24 46 
-                         C 14 41, 14 31, 24 28 Z" 
-                      fill="#20407a" stroke="#222" stroke-width="4.5" stroke-linejoin="round"/>
+                         C 40 12, 70 8, 94 18 
+                         C 114 4, 152 4, 172 17 
+                         C 192 10, 210 18, 216 26 
+                         C 225 31, 224 41, 214 45 
+                         C 168 50, 72 50, 26 45 
+                         C 16 41, 15 31, 24 28 Z" 
+                      fill="#1e3a78" stroke="#222" stroke-width="4.4" stroke-linejoin="round"/>
+                <path d="M 46 28 Q 76 20 106 26 M 136 25 Q 168 18 196 27" stroke="#60a5fa" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.55"/>
+                <circle cx="56" cy="36" r="2.2" fill="#fde047"/>
+                <circle cx="120" cy="34" r="2" fill="#fef08a"/>
+                <circle cx="182" cy="35" r="2.2" fill="#fde047"/>
+                <circle cx="88" cy="24" r="1.5" fill="#ffffff" opacity="0.85"/>
+                <circle cx="154" cy="22" r="1.5" fill="#ffffff" opacity="0.85"/>
             </g>
         `,
-        // 黑色玄武岩玫瑰膏 (双生)
+        // 黑色玄武岩玫瑰膏 (天蝎座·暗夜魔咒：丝绒暗紫黑玫瑰膏 + 柔紫浮雕卷纹)
         black_rose_cream: () => `
             <g class="foam-layer-group black-rose-cream-group">
-                <!-- 左右圆润花膏弧线，无直线 -->
                 <path d="M 24 28 
-                         C 40 15, 65 10, 85 20 
-                         C 100 8, 130 8, 148 18 
-                         C 168 8, 200 12, 216 26 
-                         C 226 31, 226 41, 216 46 
-                         C 160 52, 80 52, 24 46 
-                         C 14 41, 14 31, 24 28 Z" 
-                      fill="#262628" stroke="#222" stroke-width="4.5" stroke-linejoin="round"/>
-                <path d="M 50 22 C 70 12, 90 28, 80 34" stroke="#48484e" stroke-width="3" fill="none"/>
-                <path d="M 110 18 C 130 8, 150 24, 140 32" stroke="#48484e" stroke-width="3" fill="none"/>
-                <path d="M 170 20 C 190 12, 205 26, 195 32" stroke="#48484e" stroke-width="3" fill="none"/>
+                         C 40 15, 65 10, 86 19 
+                         C 102 8, 134 8, 150 18 
+                         C 170 9, 198 13, 216 26 
+                         C 225 31, 224 41, 214 45 
+                         C 162 50, 78 50, 26 45 
+                         C 16 41, 15 31, 24 28 Z" 
+                      fill="#23192e" stroke="#181020" stroke-width="4.4" stroke-linejoin="round"/>
+                <path d="M 48 25 C 66 15, 86 28, 78 35" stroke="#7e22ce" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.75"/>
+                <path d="M 106 20 C 124 10, 144 24, 136 33" stroke="#9333ea" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.75"/>
+                <path d="M 164 23 C 184 14, 200 26, 192 34" stroke="#7e22ce" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.75"/>
             </g>
         `,
         // 浮冰奶盖 (海之梦 - 嵌入清爽晶莹蓝色碎冰颗粒与冰晶折射)
@@ -1617,14 +1823,26 @@ const SVG_ASSETS = {
                       fill="#693c2a" stroke="#222" stroke-width="4.5" stroke-linejoin="round"/>
             </g>
         `,
-        // 🍬 梦幻棉花糖顶 (高级封层)
+        // 🍬 梦幻棉花糖顶 (重构为一体成型云朵轮廓，粉紫蓝三色柔和晕染，彻底告别三个生硬椭圆拼接)
         cotton_candy: () => `
-            <g class="foam-layer-group cotton-candy-group" transform="translate(0, -6)">
-                <ellipse cx="65" cy="25" rx="35" ry="22" fill="#fbcfe8" stroke="#222" stroke-width="4"/>
-                <ellipse cx="120" cy="18" rx="42" ry="24" fill="#ddd6fe" stroke="#222" stroke-width="4.2"/>
-                <ellipse cx="175" cy="25" rx="35" ry="22" fill="#bae6fd" stroke="#222" stroke-width="4"/>
-                <circle cx="85" cy="12" r="16" fill="#fbcfe8"/>
-                <circle cx="150" cy="12" r="16" fill="#bae6fd"/>
+            <g class="foam-layer-group cotton-candy-group">
+                <!-- 粉紫蓝柔滑内底色团 -->
+                <path d="M 28 38 C 18 32, 20 14, 38 12 C 44 -4, 74 -8, 88 4 C 102 -12, 138 -12, 152 4 C 166 -8, 196 -4, 202 12 C 220 14, 222 32, 212 38 C 194 46, 46 46, 28 38 Z"
+                      fill="#f5d0fe"/>
+                <path d="M 28 38 C 18 32, 20 14, 38 12 C 44 -4, 74 -8, 88 4 L 96 42 C 62 44, 36 42, 28 38 Z"
+                      fill="#fbcfe8" opacity="0.9"/>
+                <path d="M 152 4 C 166 -8, 196 -4, 202 12 C 220 14, 222 32, 212 38 C 200 42, 170 44, 144 42 Z"
+                      fill="#bae6fd" opacity="0.85"/>
+                <!-- 统一温润手绘云朵黑外框 -->
+                <path d="M 28 38 C 18 32, 20 14, 38 12 C 44 -4, 74 -8, 88 4 C 102 -12, 138 -12, 152 4 C 166 -8, 196 -4, 202 12 C 220 14, 222 32, 212 38 C 194 46, 46 46, 28 38 Z"
+                      fill="none" stroke="#222" stroke-width="4.2" stroke-linejoin="round"/>
+                <!-- 棉花糖蓬松高光弧线与彩糖粒 -->
+                <path d="M 52 14 Q 68 6 82 14" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.8"/>
+                <path d="M 106 8 Q 120 1 134 8" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.8"/>
+                <path d="M 160 14 Q 174 6 188 14" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.8"/>
+                <circle cx="64" cy="28" r="2.2" fill="#f472b6"/>
+                <circle cx="122" cy="26" r="2.2" fill="#a855f7"/>
+                <circle cx="176" cy="28" r="2.2" fill="#38bdf8"/>
             </g>
         `,
         // 🧀 芝士厚奶盖 (喜茶/茶百道/古茗)
@@ -2151,394 +2369,545 @@ const SVG_ASSETS = {
                 <circle cx="-1.5" cy="-1.5" r="1.2" fill="#ffffff"/>
             </g>
         `,
-        // 🏹 烈焰金弓箭 (白羊座与勇敢传说梅莉达专属：火焰中搭着金色锐箭的长弓)
+        // 🏹 烈焰金弓箭 (白羊座·赤火飞箭：稳稳燃起于液面之上，大气烈焰 + 精致反曲金长弓 + 蓄势破空羽箭与火星)
         blazing_bow: () => `
-            <g class="topper-group blazing-bow-topper" transform="translate(120, 6)">
-                <!-- 熊熊燃烧的红橙外层火焰 -->
-                <path d="M -45 10 C -55 -15, -35 -25, -25 -42 C -18 -30, -5 -25, -8 -45 C 5 -30, 20 -20, 12 -42 C 25 -32, 45 -18, 42 10 Z" 
-                      fill="#ef4444" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
-                <!-- 内层明亮金黄火焰 -->
-                <path d="M -30 10 C -36 -8, -24 -18, -16 -30 C -10 -20, 0 -18, -2 -34 C 8 -22, 18 -15, 12 -30 C 20 -22, 32 -10, 28 10 Z" 
-                      fill="#facc15" opacity="0.9"/>
-                <!-- 中央金色长弓 (弧形金色弓臂) -->
-                <path d="M -36 -2 C -24 -28, 20 -28, 38 -2" stroke="#ca8a04" stroke-width="6" stroke-linecap="round" fill="none"/>
-                <path d="M -36 -2 C -24 -28, 20 -28, 38 -2" stroke="#222" stroke-width="2.2" stroke-linecap="round" fill="none"/>
-                <!-- 纯白坚韧弓弦 -->
-                <line x1="-36" y1="-2" x2="38" y2="-2" stroke="#ffffff" stroke-width="2.2"/>
-                <!-- 搭在弦上的金色锐箭 (斜向右上贯穿飞出) -->
-                <g transform="rotate(-28 0 -2)">
-                    <line x1="-32" y1="-2" x2="38" y2="-2" stroke="#fef08a" stroke-width="3.5" stroke-linecap="round"/>
-                    <line x1="-32" y1="-2" x2="38" y2="-2" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-                    <!-- 锐利金箭头 -->
-                    <polygon points="42,-2 32,-7 34,-2 32,3" fill="#facc15" stroke="#222" stroke-width="1.8"/>
-                    <!-- 箭尾羽翎 -->
-                    <polygon points="-32,-2 -26,-7 -22,-2 -26,3" fill="#ef4444" stroke="#222" stroke-width="1.6"/>
+            <g class="topper-group blazing-bow-topper" transform="scale(1.08)">
+                <!-- 外层红橙炽焰 (底边精准压在 y=+4 贴合液面，绝不悬空) -->
+                <path d="M -56 4 C -64 -16, -42 -26, -34 -46 C -24 -32, -14 -28, -10 -54 C 2 -36, 12 -32, 18 -50 C 28 -30, 44 -26, 42 -10 C 56 -16, 62 -4, 54 4 Q 0 10 -56 4 Z"
+                      fill="#ef4444" stroke="#222" stroke-width="3.2" stroke-linejoin="round"/>
+                <!-- 中层金橙烈焰 -->
+                <path d="M -42 4 C -46 -10, -30 -20, -24 -35 C -16 -24, -8 -22, -4 -42 C 6 -26, 14 -24, 18 -36 C 26 -20, 38 -12, 36 4 Q 0 8 -42 4 Z"
+                      fill="#fb923c"/>
+                <!-- 内芯明黄炙光 -->
+                <path d="M -26 4 C -28 -6, -16 -14, -10 -24 C -4 -16, 4 -22, 8 -28 C 16 -16, 26 -8, 22 4 Z"
+                      fill="#fef08a"/>
+                <!-- 精致反曲鎏金长弓 -->
+                <path d="M -44 -4 C -36 -18, -22 -28, 0 -30 C 22 -28, 36 -18, 44 -4" stroke="#222" stroke-width="8.5" stroke-linecap="round" fill="none"/>
+                <path d="M -44 -4 C -36 -18, -22 -28, 0 -30 C 22 -28, 36 -18, 44 -4" stroke="#facc15" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+                <!-- 弓柄红皮革缠绕 -->
+                <rect x="-5" y="-33" width="10" height="6" rx="2" fill="#991b1b" stroke="#222" stroke-width="1.8"/>
+                <!-- 紧绷纯白弓弦 (略微拉满蓄力感) -->
+                <path d="M -44 -4 L -6 4 L 44 -4" stroke="#ffffff" stroke-width="2.2" fill="none"/>
+                <!-- 搭弦待发的鎏金烈焰羽箭 (斜向右上破空而出) -->
+                <g transform="translate(4, -14) rotate(-26)">
+                    <line x1="-42" y1="0" x2="46" y2="0" stroke="#222" stroke-width="5.5" stroke-linecap="round"/>
+                    <line x1="-42" y1="0" x2="46" y2="0" stroke="#fef08a" stroke-width="2.6" stroke-linecap="round"/>
+                    <!-- 锐利三棱金箭头 -->
+                    <polygon points="52,0 38,-8 41,0 38,8" fill="#facc15" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+                    <!-- 绯红箭尾羽翎 -->
+                    <polygon points="-42,0 -34,-8 -26,-6 -32,0 -26,6 -34,8" fill="#dc2626" stroke="#222" stroke-width="1.8" stroke-linejoin="round"/>
                 </g>
+                <!-- 飞溅炽热火星 -->
+                <circle cx="-48" cy="-34" r="2.8" fill="#fde047"/>
+                <circle cx="46" cy="-38" r="2.5" fill="#fb923c"/>
+                <circle cx="28" cy="-54" r="2.2" fill="#fef08a"/>
+                <circle cx="-20" cy="-54" r="2" fill="#fde047"/>
             </g>
         `,
-        // 🌹 玻璃罩红玫瑰与古籍 (金牛座与美女与野兽贝儿专属：晶莹透明钟罩下盛开的红玫瑰与深棕皮面古典书)
+        // 🌹 玻璃罩红玫瑰与古籍 (金牛座·金色圆舞：大气晶莹水晶钟罩 + 盛开立体红玫瑰 + 复古酒红精装书与金丝书签，稳坐沙顶！)
         rose_cloche: () => `
-            <g class="topper-group rose-cloche-topper" transform="translate(120, 2)">
-                <!-- 右侧古典精装书 (斜放) -->
-                <g transform="translate(28, 12) rotate(14)">
-                    <rect x="-18" y="-7" width="36" height="14" rx="2.5" fill="#78350f" stroke="#222" stroke-width="2.4"/>
-                    <!-- 书页金边 -->
-                    <rect x="-16" y="-5" width="32" height="10" fill="#fefce8"/>
-                    <line x1="-16" y1="0" x2="16" y2="0" stroke="#ca8a04" stroke-width="1.2"/>
+            <g class="topper-group rose-cloche-topper">
+                <!-- 右侧：斜靠的厚实酒红金装古籍书本 -->
+                <g transform="translate(36, -4) rotate(12)">
+                    <path d="M -22 -10 L 20 -10 L 24 6 L -18 6 Z" fill="#fef9c3" stroke="#222" stroke-width="2.4" stroke-linejoin="round"/>
+                    <path d="M -24 -12 L 18 -12 L 22 -5 L -20 -5 Z" fill="#7c2d12" stroke="#222" stroke-width="2.4" stroke-linejoin="round"/>
+                    <path d="M -22 3 L 22 3 L 24 9 L -20 9 Z" fill="#7c2d12" stroke="#222" stroke-width="2.4" stroke-linejoin="round"/>
+                    <!-- 垂落书页外的金色丝带书签 -->
+                    <path d="M 6 6 L 10 17 L 5 14 L 1 17 Z" fill="#facc15" stroke="#222" stroke-width="1.5"/>
+                    <line x1="-14" y1="-8.5" x2="12" y2="-8.5" stroke="#facc15" stroke-width="1.6"/>
                 </g>
-                <!-- 玫瑰花枝与花瓣 (置于罩内) -->
-                <g transform="translate(-8, 4)">
-                    <!-- 翠绿花茎与小刺叶 -->
-                    <path d="M 0 14 Q 3 2 0 -8" stroke="#15803d" stroke-width="3" fill="none"/>
-                    <path d="M 2 2 Q 8 0 8 -4 Q 4 -2 2 2 Z" fill="#22c55e" stroke="#222" stroke-width="1.5"/>
-                    <!-- 娇艳盛开大红玫瑰 -->
-                    <circle cx="0" cy="-10" r="10" fill="#dc2626" stroke="#222" stroke-width="2.4"/>
-                    <path d="M -5 -13 C -2 -17, 4 -17, 6 -12 C 8 -7, 2 -3, -3 -4 Z" fill="#991b1b" stroke="#222" stroke-width="1.6"/>
-                    <circle cx="-1" cy="-9" r="1.8" fill="#fca5a5"/>
+                <!-- 居中偏左：真爱玻璃钟罩与不凋红玫瑰 -->
+                <g transform="translate(-10, 0)">
+                    <!-- 钟罩内柔和金光晕 -->
+                    <ellipse cx="0" cy="-24" rx="18" ry="22" fill="#fef08a" opacity="0.32"/>
+                    <!-- 翠绿花茎与叶片 -->
+                    <path d="M 0 0 Q 4 -12 0 -24" stroke="#15803d" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+                    <path d="M 1 -10 C 10 -12, 13 -18, 7 -19 C 3 -18, 1 -13, 1 -10 Z" fill="#22c55e" stroke="#222" stroke-width="1.6"/>
+                    <path d="M -1 -14 C -9 -16, -11 -21, -6 -22 C -2 -21, -1 -16, -1 -14 Z" fill="#22c55e" stroke="#222" stroke-width="1.6"/>
+                    <!-- 飘落在托盘边的一片红花瓣 -->
+                    <path d="M 9 -2 C 14 -6, 17 -1, 13 2 C 10 3, 7 0, 9 -2 Z" fill="#ef4444" stroke="#222" stroke-width="1.4"/>
+                    <!-- 娇艳多瓣立体大红玫瑰 -->
+                    <g transform="translate(0, -28)">
+                        <circle cx="0" cy="0" r="12" fill="#dc2626" stroke="#222" stroke-width="2.5"/>
+                        <path d="M -7 -4 C -3 -10, 6 -10, 8 -3 C 9 4, 2 8, -4 6 C -9 4, -9 -2, -5 -4" fill="#b91c1c" stroke="#222" stroke-width="1.8"/>
+                        <path d="M -3 -2 C 1 -6, 5 -2, 4 2 C 2 5, -2 4, -3 -2 Z" fill="#f87171"/>
+                        <circle cx="-1.5" cy="-1.5" r="2" fill="#fee2e2"/>
+                    </g>
+                    <!-- 晶莹高拱玻璃钟罩 -->
+                    <path d="M -25 2 L -25 -32 C -25 -54, 25 -54, 25 -32 L 25 2 Z"
+                          fill="#e0f2fe" fill-opacity="0.36" stroke="#222" stroke-width="2.8" stroke-linejoin="round"/>
+                    <!-- 玻璃弧面柔亮反光高光 -->
+                    <path d="M -18 -2 L -18 -30 C -18 -44, -4 -48, 4 -48" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" fill="none" opacity="0.88"/>
+                    <circle cx="15" cy="-36" r="2.2" fill="#ffffff" opacity="0.85"/>
+                    <!-- 钟罩顶鎏金圆珠提手 -->
+                    <circle cx="0" cy="-52" r="4.8" fill="#facc15" stroke="#222" stroke-width="2.2"/>
+                    <circle cx="-1.5" cy="-53.5" r="1.4" fill="#ffffff"/>
+                    <!-- 华丽复古鎏金底座托盘 -->
+                    <ellipse cx="0" cy="2" rx="30" ry="6.5" fill="#ca8a04" stroke="#222" stroke-width="2.6"/>
+                    <ellipse cx="0" cy="0.5" rx="24" ry="3.5" fill="#facc15" opacity="0.85"/>
                 </g>
-                <!-- 晶莹半球形玻璃钟罩 (Cloche) -->
-                <g transform="translate(-8, 8)">
-                    <!-- 钟罩顶金提手圆珠 -->
-                    <circle cx="0" cy="-32" r="4" fill="#facc15" stroke="#222" stroke-width="2"/>
-                    <!-- 玻璃罩拱形主体 -->
-                    <path d="M -18 8 L -18 -18 C -18 -32, 18 -32, 18 -18 L 18 8 Z" 
-                          fill="#bae6fd" opacity="0.4" stroke="#222" stroke-width="2.6"/>
-                    <!-- 玻璃罩反光高光弧 -->
-                    <path d="M -13 4 L -13 -16 C -13 -26, 0 -28, 6 -28" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" fill="none" opacity="0.85"/>
-                    <!-- 底座木托盘 -->
-                    <ellipse cx="0" cy="8" rx="22" ry="5" fill="#ca8a04" stroke="#222" stroke-width="2.4"/>
-                </g>
+                <!-- 闪耀魔法金星 -->
+                <path d="M -44 -34 L -42 -30 L -38 -28 L -42 -26 L -44 -22 L -46 -26 L -50 -28 L -46 -30 Z" fill="#fde047"/>
+                <path d="M 28 -42 L 30 -39 L 33 -37 L 30 -35 L 28 -32 L 26 -35 L 23 -37 L 26 -39 Z" fill="#fef08a"/>
             </g>
         `,
-        // 🐰 探头白兔与叠放茶杯 (双子座与爱丽丝茶会专属：萌萌白兔双耳与倾斜碎花迷你小茶杯)
+        // 🐰 探头白兔与叠放茶杯 (双子座·镜境茶会：软萌红领结小白兔探头 + 两只叠放摇晃的仙境碎花迷你茶杯，稳坐棉花糖顶！)
         bunny_and_teacups: () => `
-            <g class="topper-group bunny-teacups-topper" transform="translate(120, 6)">
-                <!-- 左侧：探头萌萌小白兔 -->
-                <g transform="translate(-24, 0)">
-                    <!-- 白兔圆圆脑袋 -->
-                    <ellipse cx="0" cy="4" rx="14" ry="11" fill="#ffffff" stroke="#222" stroke-width="2.8"/>
-                    <!-- 左兔耳 (微弯) -->
-                    <path d="M -8 -4 C -18 -20, -18 -38, -8 -42 C -2 -42, 0 -22, -2 -4 Z" fill="#ffffff" stroke="#222" stroke-width="2.6"/>
-                    <path d="M -8 -8 C -14 -20, -14 -34, -8 -36 C -4 -36, -3 -22, -4 -8 Z" fill="#fbcfe8"/>
-                    <!-- 右兔耳 -->
-                    <path d="M 2 -4 C 2 -22, 6 -40, 12 -40 C 18 -38, 14 -20, 6 -4 Z" fill="#ffffff" stroke="#222" stroke-width="2.6"/>
-                    <path d="M 4 -8 C 4 -20, 8 -34, 12 -34 C 14 -32, 12 -20, 6 -8 Z" fill="#fbcfe8"/>
-                    <!-- 萌萌小黑眼与粉小鼻 -->
-                    <circle cx="-4" cy="2" r="1.8" fill="#1e1e1e"/>
-                    <circle cx="4" cy="2" r="1.8" fill="#1e1e1e"/>
-                    <polygon points="0,5 -2,7 2,7" fill="#f43f5e"/>
-                    <circle cx="-8" cy="6" r="2.2" fill="#fb7185" opacity="0.5"/>
-                    <circle cx="8" cy="6" r="2.2" fill="#fb7185" opacity="0.5"/>
+            <g class="topper-group bunny-teacups-topper">
+                <!-- 左侧：探头软萌小白兔 (带仙境红领结) -->
+                <g transform="translate(-28, -4)">
+                    <!-- 左长兔耳 (优雅微垂) -->
+                    <path d="M -9 -14 C -22 -30, -24 -48, -13 -52 C -5 -52, -1 -32, -3 -14 Z" fill="#ffffff" stroke="#222" stroke-width="2.6" stroke-linejoin="round"/>
+                    <path d="M -9 -18 C -17 -30, -18 -44, -12 -46 C -8 -46, -5 -32, -5 -18 Z" fill="#fbcfe8"/>
+                    <!-- 右长兔耳 -->
+                    <path d="M 3 -14 C 2 -32, 8 -50, 16 -50 C 24 -48, 18 -30, 9 -14 Z" fill="#ffffff" stroke="#222" stroke-width="2.6" stroke-linejoin="round"/>
+                    <path d="M 5 -18 C 5 -30, 10 -44, 15 -44 C 18 -42, 14 -30, 8 -18 Z" fill="#fbcfe8"/>
+                    <!-- 探出的小圆肩与红领结 -->
+                    <path d="M -16 4 C -16 -6, 16 -6, 16 4 Z" fill="#ffffff" stroke="#222" stroke-width="2.6"/>
+                    <!-- 圆滚滚白兔脑袋 -->
+                    <ellipse cx="0" cy="-9" rx="16" ry="13" fill="#ffffff" stroke="#222" stroke-width="2.8"/>
+                    <!-- 萌萌眼睛、粉腮红与三瓣嘴 -->
+                    <circle cx="-5.5" cy="-11" r="2.2" fill="#1e1e1e"/>
+                    <circle cx="5.5" cy="-11" r="2.2" fill="#1e1e1e"/>
+                    <circle cx="-6.2" cy="-11.8" r="0.7" fill="#ffffff"/>
+                    <circle cx="4.8" cy="-11.8" r="0.7" fill="#ffffff"/>
+                    <ellipse cx="-10" cy="-7" rx="3" ry="1.8" fill="#f9a8d4" opacity="0.75"/>
+                    <ellipse cx="10" cy="-7" rx="3" ry="1.8" fill="#f9a8d4" opacity="0.75"/>
+                    <polygon points="0,-7.5 -2.2,-5.2 2.2,-5.2" fill="#f43f5e"/>
+                    <path d="M -3 -4 Q 0 -2 3 -4" stroke="#222" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+                    <!-- 仙境小蝴蝶结领结 -->
+                    <polygon points="0,3 -7,-1 -6,6" fill="#ef4444" stroke="#222" stroke-width="1.6"/>
+                    <polygon points="0,3 7,-1 6,6" fill="#ef4444" stroke="#222" stroke-width="1.6"/>
+                    <circle cx="0" cy="3" r="2.2" fill="#fde047" stroke="#222" stroke-width="1.4"/>
                 </g>
-                <!-- 右侧：倾斜叠放迷你印花茶杯 -->
-                <g transform="translate(22, -10) rotate(18)">
-                    <!-- 下层托碟 -->
-                    <ellipse cx="0" cy="14" rx="18" ry="4.5" fill="#fbcfe8" stroke="#222" stroke-width="2.4"/>
-                    <!-- 叠放的小茶杯 -->
-                    <path d="M -12 -4 C -10 10, 10 10, 12 -4 Z" fill="#e0f2fe" stroke="#222" stroke-width="2.6"/>
-                    <ellipse cx="0" cy="-4" rx="12" ry="3.5" fill="#bae6fd" stroke="#222" stroke-width="2"/>
-                    <!-- 茶杯手柄 -->
-                    <path d="M 12 0 C 18 0, 18 8, 10 8" stroke="#222" stroke-width="2.2" fill="none"/>
-                    <!-- 碎花图案 -->
-                    <circle cx="-2" cy="3" r="2.2" fill="#f43f5e"/>
-                    <circle cx="-2" cy="3" r="0.8" fill="#fef08a"/>
-                </g>
-            </g>
-        `,
-        // 🧜‍♀️ 探水人鱼尾 (巨蟹座与小美人鱼爱丽儿专属：青翠微光探水美人鱼尾与贝壳胸衣饰物)
-        mermaid_tail: () => `
-            <g class="topper-group mermaid-tail-topper" transform="translate(120, 4)">
-                <!-- 水面激起浪花沫圈 -->
-                <ellipse cx="0" cy="14" rx="36" ry="7" fill="#bae6fd" opacity="0.65" stroke="#222" stroke-width="2.4"/>
-                
-                <!-- 美人鱼尾巴主体 (优雅弯曲翘出水面) -->
-                <g transform="translate(8, 0)">
-                    <!-- 鱼尾身躯 -->
-                    <path d="M -16 12 C -18 -8, -12 -28, 2 -40 C 8 -30, 4 -10, 0 12 Z" 
-                          fill="#34d399" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
-                    <!-- 鱼鳞细致光泽 -->
-                    <path d="M -10 -6 C -6 -10, 0 -6, 2 -8 M -8 -18 C -4 -22, 2 -18, 4 -20" stroke="#059669" stroke-width="1.8" stroke-linecap="round" fill="none"/>
-                    <!-- 优美双裂展开大尾鳍 -->
-                    <g transform="translate(2, -40)">
-                        <!-- 左尾鳍 -->
-                        <path d="M 0 0 C -12 -12, -24 -8, -26 4 C -20 6, -10 2, 0 0 Z" fill="#6ee7b7" stroke="#222" stroke-width="2.6"/>
-                        <path d="M -2 0 C -10 -6, -18 -4, -20 2" stroke="#059669" stroke-width="1.4" fill="none"/>
-                        <!-- 右尾鳍 (翘向天空) -->
-                        <path d="M 0 0 C 8 -16, 22 -14, 26 -2 C 18 2, 8 0, 0 0 Z" fill="#6ee7b7" stroke="#222" stroke-width="2.6"/>
-                        <path d="M 2 0 C 8 -8, 16 -6, 18 -2" stroke="#059669" stroke-width="1.4" fill="none"/>
-                        <!-- 尾鳍相交处高光小珍珠 -->
-                        <circle cx="0" cy="0" r="2.5" fill="#ffffff" stroke="#222" stroke-width="1.4"/>
+                <!-- 右侧：两只摇摇欲坠叠放的仙境迷你碎花茶杯 -->
+                <g transform="translate(26, -6)">
+                    <!-- 下杯托碟与天蓝小茶杯 -->
+                    <ellipse cx="0" cy="6" rx="22" ry="5" fill="#fbcfe8" stroke="#222" stroke-width="2.4"/>
+                    <path d="M -15 -10 C -13 6, 13 6, 15 -10 Z" fill="#e0f2fe" stroke="#222" stroke-width="2.6" stroke-linejoin="round"/>
+                    <ellipse cx="0" cy="-10" rx="15" ry="3.8" fill="#bae6fd" stroke="#222" stroke-width="2"/>
+                    <path d="M 14 -6 C 22 -6, 22 3, 12 3" stroke="#222" stroke-width="2.4" fill="none"/>
+                    <circle cx="-4" cy="-2" r="2.2" fill="#f43f5e"/>
+                    <circle cx="4" cy="-1" r="2" fill="#facc15"/>
+                    <!-- 上层倾斜叠放的薰衣草紫小茶杯 -->
+                    <g transform="translate(4, -22) rotate(18)">
+                        <ellipse cx="0" cy="9" rx="15" ry="3.6" fill="#fef08a" stroke="#222" stroke-width="2"/>
+                        <path d="M -11 -4 C -9 8, 9 8, 11 -4 Z" fill="#e9d5ff" stroke="#222" stroke-width="2.4" stroke-linejoin="round"/>
+                        <ellipse cx="0" cy="-4" rx="11" ry="3" fill="#d8b4fe" stroke="#222" stroke-width="1.8"/>
+                        <path d="M -11 -1 C -17 -1, -17 6, -9 6" stroke="#222" stroke-width="2" fill="none"/>
+                        <circle cx="0" cy="2" r="2" fill="#f43f5e"/>
                     </g>
                 </g>
-                <!-- 左侧紫色贝壳胸衣饰物 -->
-                <g transform="translate(-24, 6)">
-                    <circle cx="0" cy="0" r="7" fill="#c084fc" stroke="#222" stroke-width="2.2"/>
-                    <path d="M -4 -2 L 4 -2 M -5 2 L 5 2" stroke="#9333ea" stroke-width="1.4"/>
-                </g>
-                <!-- 晶莹小水珠 -->
-                <circle cx="28" cy="-18" r="2.5" fill="#ffffff" opacity="0.8"/>
-                <circle cx="-12" cy="-22" r="2" fill="#ffffff" opacity="0.8"/>
+                <!-- 魔法小星点 -->
+                <circle cx="0" cy="-40" r="2.2" fill="#fde047"/>
+                <circle cx="48" cy="-32" r="2" fill="#f9a8d4"/>
             </g>
         `,
-        // 👑 金鬃焦糖雪顶与皇冠 (狮子座与狮子王辛巴专属：蓬松雄狮鬃毛奶盖与纯金璀璨王冠)
+        // 🧜‍♀️ 探水人鱼尾 (巨蟹座·人鱼潮汐：重绘华丽翡翠渐变S型美人鱼尾 + 飘逸薄纱双瓣大尾鳍 + 浪花与紫贝壳，彻底告别小绿树！)
+        mermaid_tail: () => `
+            <g class="topper-group mermaid-tail-topper">
+                <!-- 液面溅起的半透明白沫浪花环 -->
+                <ellipse cx="4" cy="2" rx="44" ry="8" fill="#e0f2fe" opacity="0.82" stroke="#222" stroke-width="2.4"/>
+                <path d="M -30 0 C -36 -8, -24 -12, -20 -4 C -12 -10, -2 -6, -4 0" fill="#ffffff" stroke="#222" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M 22 0 C 26 -9, 38 -8, 34 0" fill="#ffffff" stroke="#222" stroke-width="2" stroke-linejoin="round"/>
+                <!-- 优雅S型跃出水面的翡翠美人鱼尾 -->
+                <g transform="translate(4, 2)">
+                    <!-- 曼妙弯曲的鱼尾身躯 (由粗到细流畅收腰至尾柄) -->
+                    <path d="M -18 0 C -20 -16, -6 -26, 4 -38 C 12 -34, 8 -14, 14 0 Z"
+                          fill="#10b981" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
+                    <!-- 鱼尾高光过渡面 -->
+                    <path d="M -12 -2 C -13 -15, -3 -24, 4 -34 C 4 -24, 0 -12, 2 -2 Z" fill="#34d399" opacity="0.85"/>
+                    <!-- 细腻鱼鳞弧纹 -->
+                    <path d="M -10 -8 Q -4 -12 2 -8 M -6 -16 Q 0 -20 6 -16 M -2 -24 Q 3 -27 7 -24 M -12 -2 Q -6 -6 0 -2"
+                          stroke="#047857" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+                    <!-- 宽大灵动飘逸双瓣薄纱尾鳍 -->
+                    <g transform="translate(4, -37) rotate(-8)">
+                        <!-- 左瓣优美飘逸大尾鳍 -->
+                        <path d="M 0 0 C -14 -16, -34 -18, -38 -2 C -32 4, -22 2, -16 6 C -8 6, -2 4, 0 0 Z"
+                              fill="#6ee7b7" stroke="#222" stroke-width="2.6" stroke-linejoin="round"/>
+                        <path d="M -3 -1 C -14 -10, -26 -10, -31 -2 M -4 1 C -14 -4, -22 -3, -26 2" stroke="#059669" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+                        <!-- 右瓣翘扬飘逸大尾鳍 -->
+                        <path d="M 0 0 C 8 -20, 28 -26, 36 -12 C 32 -4, 22 -4, 18 2 C 10 4, 4 3, 0 0 Z"
+                              fill="#5eead4" stroke="#222" stroke-width="2.6" stroke-linejoin="round"/>
+                        <path d="M 3 -1 C 10 -12, 22 -16, 29 -10 M 4 1 C 12 -6, 20 -8, 25 -4" stroke="#0d9488" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+                        <!-- 尾鳍连接处珍珠星芒 -->
+                        <circle cx="0" cy="0" r="3.4" fill="#fef08a" stroke="#222" stroke-width="1.6"/>
+                        <circle cx="-1" cy="-1" r="1" fill="#ffffff"/>
+                    </g>
+                </g>
+                <!-- 左侧精致爱丽儿紫扇贝与珍珠饰物 -->
+                <g transform="translate(-32, -2) rotate(-14)">
+                    <path d="M -11 6 C -13 -4, -6 -12, 0 -10 C 6 -12, 13 -4, 11 6 Z" fill="#c084fc" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+                    <path d="M 0 6 L -5 -6 M 0 6 L 0 -8 M 0 6 L 5 -6" stroke="#7e22ce" stroke-width="1.3"/>
+                    <circle cx="0" cy="2" r="2.2" fill="#ffffff"/>
+                </g>
+                <!-- 跃动水花小水珠与星芒 -->
+                <circle cx="38" cy="-22" r="3" fill="#ffffff" stroke="#38bdf8" stroke-width="1.4"/>
+                <circle cx="-26" cy="-24" r="2.5" fill="#ffffff" stroke="#38bdf8" stroke-width="1.2"/>
+                <path d="M 22 -52 L 24 -48 L 28 -46 L 24 -44 L 22 -40 L 20 -44 L 16 -46 L 20 -48 Z" fill="#fef08a"/>
+            </g>
+        `,
+        // 👑 金鬃焦糖雪顶与皇冠 (狮子座·荣耀王冠：蓬松暖金雄狮鬃毛自然融合奶盖 + 正中大气纯金镶宝石王者王冠！)
         lion_crown: () => `
-            <g class="topper-group lion-crown-topper" transform="translate(120, 0)">
-                <!-- 蓬松焦糖雄狮金鬃奶盖 (多层起伏云团) -->
-                <path d="M -48 16 
-                         C -58 6, -56 -10, -42 -14 
-                         C -40 -26, -20 -28, -8 -22 
-                         C 0 -30, 24 -30, 32 -20 
-                         C 46 -24, 58 -8, 52 6 
-                         C 60 16, 48 24, 38 22 
-                         C 20 25, -20 25, -48 16 Z" 
-                      fill="#f59e0b" stroke="#222" stroke-width="3.5" stroke-linejoin="round"/>
-                <!-- 鬃毛浅金焦糖色高光起伏 -->
-                <path d="M -36 10 C -42 0, -32 -10, -18 -8 C -6 -16, 16 -16, 24 -8 C 36 -6, 42 6, 34 14" 
-                      stroke="#fde047" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.85"/>
-                
-                <!-- 端正戴在中央的纯金五峰皇冠 -->
-                <g transform="translate(14, -28) rotate(12)">
-                    <!-- 皇冠主体 (五峰锯齿金冠) -->
-                    <polygon points="-18,12 18,12 18,0 12,-10 6,-3 0,-14 -6,-3 -12,-10 -18,0" 
-                             fill="#facc15" stroke="#222" stroke-width="2.6" stroke-linejoin="round"/>
-                    <!-- 皇冠底带与宝石 -->
-                    <rect x="-18" y="8" width="36" height="5" fill="#eab308" stroke="#222" stroke-width="1.8"/>
-                    <circle cx="0" cy="10" r="1.8" fill="#ef4444"/>
-                    <circle cx="-10" cy="10" r="1.5" fill="#3b82f6"/>
-                    <circle cx="10" cy="10" r="1.5" fill="#3b82f6"/>
-                    <!-- 冠顶五颗红宝圆珠 -->
-                    <circle cx="-18" cy="0" r="1.8" fill="#ef4444"/>
-                    <circle cx="-12" cy="-10" r="1.8" fill="#fde047"/>
-                    <circle cx="0" cy="-14" r="2.4" fill="#ef4444" stroke="#222" stroke-width="1.2"/>
-                    <circle cx="12" cy="-10" r="1.8" fill="#fde047"/>
-                    <circle cx="18" cy="0" r="1.8" fill="#ef4444"/>
+            <g class="topper-group lion-crown-topper">
+                <!-- 蓬松霸气的焦糖金雄狮鬃毛云团 (精准贴合勃艮第收口奶盖宽度，不再臃肿外扩) -->
+                <path d="M -52 6
+                         C -58 -4, -52 -18, -36 -20
+                         C -32 -32, -14 -34, -4 -26
+                         C 6 -36, 26 -34, 32 -22
+                         C 48 -24, 58 -10, 52 2
+                         C 56 10, 44 14, 34 12
+                         C 12 15, -18 15, -42 12
+                         C -50 12, -54 10, -52 6 Z"
+                      fill="#f59e0b" stroke="#222" stroke-width="3.2" stroke-linejoin="round"/>
+                <!-- 鬃毛层次感暖金卷弧高光 -->
+                <path d="M -38 2 C -42 -8, -30 -16, -18 -14 C -8 -22, 12 -22, 22 -14 C 36 -14, 44 -4, 36 4"
+                      stroke="#fde047" stroke-width="3.2" stroke-linecap="round" fill="none" opacity="0.9"/>
+                <path d="M -22 6 Q 0 11 22 6" stroke="#b45309" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.55"/>
+                <!-- 居中微昂的华丽纯金王者皇冠 -->
+                <g transform="translate(0, -34) rotate(-4)">
+                    <!-- 皇冠背后暗红天鹅绒内衬 -->
+                    <path d="M -22 6 C -22 -10, 22 -10, 22 6 Z" fill="#b91c1c" stroke="#222" stroke-width="2"/>
+                    <!-- 五峰璀璨纯金冠体 -->
+                    <polygon points="-24,10 24,10 26,-8 14,1 11,-14 0,-2 -11,-14 -14,1 -26,-8"
+                             fill="#facc15" stroke="#222" stroke-width="2.8" stroke-linejoin="round"/>
+                    <!-- 中央最高主峰 -->
+                    <polygon points="-8,4 0,-18 8,4" fill="#fde047" stroke="#222" stroke-width="2.4" stroke-linejoin="round"/>
+                    <!-- 皇冠厚实金底带与红蓝绿宝石 -->
+                    <rect x="-24" y="4" width="48" height="7" rx="2" fill="#eab308" stroke="#222" stroke-width="2.2"/>
+                    <circle cx="0" cy="7.5" r="2.6" fill="#ef4444" stroke="#222" stroke-width="1"/>
+                    <circle cx="-13" cy="7.5" r="2" fill="#3b82f6" stroke="#222" stroke-width="1"/>
+                    <circle cx="13" cy="7.5" r="2" fill="#3b82f6" stroke="#222" stroke-width="1"/>
+                    <!-- 冠顶红宝与金珠 -->
+                    <circle cx="0" cy="-19" r="3.4" fill="#ef4444" stroke="#222" stroke-width="1.6"/>
+                    <circle cx="-11" cy="-15" r="2.4" fill="#fef08a" stroke="#222" stroke-width="1.4"/>
+                    <circle cx="11" cy="-15" r="2.4" fill="#fef08a" stroke="#222" stroke-width="1.4"/>
+                    <circle cx="-26" cy="-9" r="2.4" fill="#ef4444" stroke="#222" stroke-width="1.4"/>
+                    <circle cx="26" cy="-9" r="2.4" fill="#ef4444" stroke="#222" stroke-width="1.4"/>
                 </g>
+                <!-- 荣耀金芒星辉 -->
+                <path d="M -38 -42 L -36 -38 L -32 -36 L -36 -34 L -38 -30 L -40 -34 L -44 -36 L -40 -38 Z" fill="#fef08a"/>
+                <path d="M 38 -40 L 40 -36 L 44 -34 L 40 -32 L 38 -28 L 36 -32 L 32 -34 L 36 -36 Z" fill="#fde047"/>
             </g>
         `,
-        // 🍎 雪顶红苹果与红蝴蝶结 (处女座与白雪公主专属：大红鲜苹果、白色苹果花与鲜红波点大蝴蝶结)
+        // 🍎 雪顶红苹果与红蝴蝶结 (处女座·苹果初雪：去掉多余重复白底，饱满童话大红苹果 + 双朵白雏菊苹果花 + 精致红白波点丝带大蝴蝶结)
         apple_flower_bow: () => `
-            <g class="topper-group apple-flower-bow-topper" transform="translate(120, 2)">
-                <!-- 纯白初雪奶油雪顶底衬 -->
-                <path d="M -45 16 C -50 8, -42 0, -32 2 C -24 -6, -6 -6, 0 2 C 10 -6, 28 -4, 34 4 C 44 2, 48 12, 44 18 Z" 
-                      fill="#ffffff" stroke="#222" stroke-width="2.8" stroke-linejoin="round"/>
-                
-                <!-- 中央大红饱满鲜苹果 -->
-                <g transform="translate(6, -14)">
-                    <circle cx="-7" cy="0" r="14" fill="#ef4444"/>
-                    <circle cx="7" cy="0" r="14" fill="#dc2626"/>
-                    <path d="M -16 6 C -18 -8, -6 -14, 0 -8 C 6 -14, 18 -8, 16 6 C 14 16, -14 16, -16 6 Z" 
-                          fill="#ef4444" stroke="#222" stroke-width="2.8" stroke-linejoin="round"/>
-                    <!-- 苹果翠绿小叶片与深棕果梗 -->
-                    <path d="M 0 -8 Q 3 -16 6 -20" stroke="#78350f" stroke-width="2.5" stroke-linecap="round" fill="none"/>
-                    <path d="M 2 -14 C 8 -18, 14 -16, 12 -12 C 8 -10, 4 -12, 2 -14 Z" fill="#22c55e" stroke="#222" stroke-width="1.5"/>
-                    <!-- 苹果高光弧 -->
-                    <path d="M -9 -4 A 9 9 0 0 1 -3 -9" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.85"/>
+            <g class="topper-group apple-flower-bow-topper">
+                <!-- 居中饱满圆润的童话大红苹果 (稳稳坐落雪顶) -->
+                <g transform="translate(-4, -18)">
+                    <path d="M -21 6 C -24 -12, -10 -22, 0 -14 C 10 -22, 24 -12, 21 6 C 18 20, 6 22, 0 18 C -6 22, -18 20, -21 6 Z"
+                          fill="#ef4444" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
+                    <!-- 苹果右侧暖暗阴影增强立体感 -->
+                    <path d="M 6 -13 C 16 -14, 21 -4, 18 8 C 16 16, 8 19, 3 16 C 10 12, 13 0, 6 -13 Z" fill="#dc2626" opacity="0.65"/>
+                    <!-- 苹果深棕果梗与两片嫩绿小叶 -->
+                    <path d="M 0 -14 Q 3 -24 8 -28" stroke="#78350f" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+                    <path d="M 3 -20 C 12 -26, 20 -22, 16 -15 C 11 -12, 5 -16, 3 -20 Z" fill="#22c55e" stroke="#222" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M 6 -19 Q 11 -19 14 -17" stroke="#15803d" stroke-width="1.3" fill="none"/>
+                    <!-- 苹果诱人晶亮弧形高光 -->
+                    <path d="M -13 -4 C -14 -10, -9 -14, -5 -13" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" fill="none" opacity="0.9"/>
+                    <circle cx="-13" cy="2" r="2" fill="#ffffff" opacity="0.85"/>
                 </g>
-                <!-- 左侧纯白苹果小花朵 -->
-                <g transform="translate(-28, 2)">
-                    <circle cx="0" cy="0" r="3" fill="#facc15"/>
+                <!-- 左侧两朵精致洁白苹果花 (白雏菊) -->
+                <g transform="translate(-38, -2)">
                     ${[0, 72, 144, 216, 288].map(deg => `
-                        <circle cx="${6 * Math.cos(deg * Math.PI / 180)}" cy="${6 * Math.sin(deg * Math.PI / 180)}" r="4" fill="#ffffff" stroke="#222" stroke-width="1.4"/>
+                        <circle cx="${(7.2 * Math.cos(deg * Math.PI / 180)).toFixed(1)}" cy="${(7.2 * Math.sin(deg * Math.PI / 180)).toFixed(1)}" r="4.8" fill="#ffffff" stroke="#222" stroke-width="1.8"/>
                     `).join("")}
-                    <circle cx="0" cy="0" r="2.5" fill="#fde047" stroke="#222" stroke-width="1.2"/>
+                    <circle cx="0" cy="0" r="3.6" fill="#facc15" stroke="#222" stroke-width="1.5"/>
                 </g>
-                <!-- 右侧鲜红波点大蝴蝶结 (系在杯沿旁) -->
-                <g transform="translate(32, 2) rotate(10)">
-                    <!-- 左翅 -->
-                    <polygon points="0,0 -12,-8 -10,8" fill="#ef4444" stroke="#222" stroke-width="2"/>
-                    <circle cx="-6" cy="0" r="1.5" fill="#ffffff"/>
-                    <!-- 右翅 -->
-                    <polygon points="0,0 12,-8 10,8" fill="#ef4444" stroke="#222" stroke-width="2"/>
-                    <circle cx="6" cy="0" r="1.5" fill="#ffffff"/>
-                    <!-- 蝴蝶结中心纽扣 -->
-                    <circle cx="0" cy="0" r="3.5" fill="#dc2626" stroke="#222" stroke-width="1.8"/>
-                    <circle cx="0" cy="0" r="1.2" fill="#ffffff"/>
+                <g transform="translate(-26, -16) scale(0.68)">
+                    ${[0, 72, 144, 216, 288].map(deg => `
+                        <circle cx="${(7 * Math.cos(deg * Math.PI / 180)).toFixed(1)}" cy="${(7 * Math.sin(deg * Math.PI / 180)).toFixed(1)}" r="4.6" fill="#ffffff" stroke="#222" stroke-width="2"/>
+                    `).join("")}
+                    <circle cx="0" cy="0" r="3.5" fill="#fde047" stroke="#222" stroke-width="1.6"/>
+                </g>
+                <!-- 右侧饱满蓬松的白雪公主红白波点丝带大蝴蝶结 -->
+                <g transform="translate(32, -4) rotate(10)">
+                    <!-- 飘逸丝带尾 -->
+                    <path d="M -2 3 L -11 18 L -4 15 L 0 18 L 2 4 Z" fill="#dc2626" stroke="#222" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M 2 3 L 13 17 L 7 15 L 4 18 L -1 4 Z" fill="#dc2626" stroke="#222" stroke-width="2" stroke-linejoin="round"/>
+                    <!-- 饱满圆润左右蝶翼 -->
+                    <path d="M -2 0 C -16 -14, -24 -6, -20 4 C -18 12, -8 10, -2 2 Z" fill="#ef4444" stroke="#222" stroke-width="2.4" stroke-linejoin="round"/>
+                    <path d="M 2 0 C 16 -14, 24 -6, 20 4 C 18 12, 8 10, 2 2 Z" fill="#ef4444" stroke="#222" stroke-width="2.4" stroke-linejoin="round"/>
+                    <!-- 复古白波点 -->
+                    <circle cx="-12" cy="-2" r="2" fill="#ffffff"/>
+                    <circle cx="-10" cy="5" r="1.6" fill="#ffffff"/>
+                    <circle cx="12" cy="-2" r="2" fill="#ffffff"/>
+                    <circle cx="10" cy="5" r="1.6" fill="#ffffff"/>
+                    <!-- 中心丝带结 -->
+                    <circle cx="0" cy="1" r="4.5" fill="#b91c1c" stroke="#222" stroke-width="2"/>
+                    <circle cx="-1" cy="0" r="1.4" fill="#ffffff"/>
                 </g>
             </g>
         `,
-        // 👑 晨曦皇冠与飞舞花瓣 (天秤座与睡美人爱洛专属：悬浮小金冠与漫天纷飞玫瑰花瓣)
+        // 👑 晨曦皇冠与飞舞花瓣 (天秤座·蔷薇晨梦：高雅对称镂空金公主发冠端戴于云朵之巅 + 漫天轻盈玫瑰花瓣)
         tiara_and_petals: () => `
-            <g class="topper-group tiara-petals-topper" transform="translate(120, 2)">
-                <!-- 中央悬浮睡美人金色小王冠 -->
-                <g transform="translate(0, -6)">
-                    <polygon points="-16,8 16,8 14,-2 8,-8 0,-2 -8,-8 -14,-2" 
-                             fill="#facc15" stroke="#222" stroke-width="2.5" stroke-linejoin="round"/>
-                    <!-- 王冠底边弧与心形粉钻 -->
-                    <path d="M -16 8 Q 0 12 16 8" stroke="#ca8a04" stroke-width="2" fill="none"/>
-                    <circle cx="0" cy="4" r="2" fill="#f43f5e"/>
-                    <circle cx="-8" cy="-8" r="1.5" fill="#fde047"/>
-                    <circle cx="0" cy="-2" r="1.5" fill="#fde047"/>
-                    <circle cx="8" cy="-8" r="1.5" fill="#fde047"/>
+            <g class="topper-group tiara-petals-topper" transform="translate(0, -6)">
+                <!-- 优雅对称的睡美人镂空鎏金公主发冠 (Tiara) -->
+                <g transform="translate(0, -10)">
+                    <!-- 柔光晕衬托发冠 -->
+                    <ellipse cx="0" cy="-6" rx="28" ry="14" fill="#fef08a" opacity="0.32"/>
+                    <!-- 主发冠精致五峰镂空拱形 -->
+                    <path d="M -24 6 L -22 -4 L -12 2 L -10 -12 L -3 0 L 0 -18 L 3 0 L 10 -12 L 12 2 L 22 -4 L 24 6 Q 0 11 -24 6 Z"
+                          fill="#facc15" stroke="#222" stroke-width="2.4" stroke-linejoin="round"/>
+                    <!-- 发冠高光金丝底托 -->
+                    <path d="M -22 6 Q 0 10 22 6" stroke="#b45309" stroke-width="2" fill="none"/>
+                    <!-- 中央爱心粉晶宝石与珍珠顶珠 -->
+                    <polygon points="0,-6 3.5,-2 0,3 -3.5,-2" fill="#f43f5e" stroke="#222" stroke-width="1.2"/>
+                    <circle cx="0" cy="-19" r="2.8" fill="#ffe4e6" stroke="#222" stroke-width="1.4"/>
+                    <circle cx="-10" cy="-13" r="2" fill="#fde047" stroke="#222" stroke-width="1.2"/>
+                    <circle cx="10" cy="-13" r="2" fill="#fde047" stroke="#222" stroke-width="1.2"/>
+                    <circle cx="-22" cy="-5" r="1.8" fill="#fda4af" stroke="#222" stroke-width="1.1"/>
+                    <circle cx="22" cy="-5" r="1.8" fill="#fda4af" stroke="#222" stroke-width="1.1"/>
                 </g>
-                <!-- 漫天轻扬飘落的粉色玫瑰花瓣 -->
-                <path d="M -28 -14 C -34 -20, -32 -26, -26 -24 C -20 -22, -22 -16, -28 -14 Z" fill="#fda4af" stroke="#222" stroke-width="1.8"/>
-                <path d="M 26 -16 C 32 -10, 36 -16, 32 -22 C 26 -24, 24 -18, 26 -16 Z" fill="#fb7185" stroke="#222" stroke-width="1.8"/>
-                <path d="M 24 10 C 30 8, 28 14, 22 16 C 18 16, 20 10, 24 10 Z" fill="#f43f5e" stroke="#222" stroke-width="1.6"/>
-                <path d="M -24 8 C -30 6, -28 12, -22 14 C -18 14, -20 8, -24 8 Z" fill="#fda4af" stroke="#222" stroke-width="1.6"/>
+                <!-- 轻盈飞舞于发冠四周的精致玫瑰花瓣 (优雅留白不遮挡云朵) -->
+                <g transform="translate(-34, -24) rotate(-25)">
+                    <path d="M -6 0 C -8 -7, 4 -9, 7 -2 C 9 4, -2 6, -6 0 Z" fill="#fda4af" stroke="#222" stroke-width="1.8"/>
+                </g>
+                <g transform="translate(34, -26) rotate(22)">
+                    <path d="M -6 0 C -8 -7, 4 -9, 7 -2 C 9 4, -2 6, -6 0 Z" fill="#fb7185" stroke="#222" stroke-width="1.8"/>
+                </g>
+                <g transform="translate(-26, -38) rotate(12) scale(0.75)">
+                    <path d="M -6 0 C -8 -7, 4 -9, 7 -2 C 9 4, -2 6, -6 0 Z" fill="#ffe4e6" stroke="#222" stroke-width="2"/>
+                </g>
+                <g transform="translate(26, -40) rotate(-18) scale(0.75)">
+                    <path d="M -6 0 C -8 -7, 4 -9, 7 -2 C 9 4, -2 6, -6 0 Z" fill="#f43f5e" stroke="#222" stroke-width="2"/>
+                </g>
+                <!-- 晨曦星芒 -->
+                <path d="M 0 -42 L 2 -38 L 6 -36 L 2 -34 L 0 -30 L -2 -34 L -6 -36 L -2 -38 Z" fill="#fef08a"/>
             </g>
         `,
-        // 🦹‍♀️ 黑魔女双角与绿魔杖 (天蝎座与玛瑟菲森特专属：黑色扭曲恶魔双角与幽绿发光魔杖)
+        // 🦹‍♀️ 黑魔女双角与绿魔杖 (天蝎座·暗夜魔咒：霸气外扩优雅卷曲的黑魔女双角 + 中心紫晶额饰 + 乌鸦金爪翡翠魔珠权杖)
         horns_and_scepter: () => `
-            <g class="topper-group horns-scepter-topper" transform="translate(120, 6)">
-                <!-- 幽绿魔焰底光云雾 -->
-                <ellipse cx="0" cy="10" rx="38" ry="7" fill="#4ade80" opacity="0.3" class="glow-pulse-circle"/>
-
-                <!-- 黑色恶魔左双角 (向左外弯卷曲尖锐) -->
-                <path d="M -6 10 C -12 2, -18 -12, -28 -22 C -38 -32, -32 -48, -24 -48 C -24 -36, -14 -22, 2 6 Z" 
-                      fill="#1e1328" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
-                <!-- 黑色恶魔右双角 (向右外弯卷曲尖锐) -->
-                <path d="M 6 10 C 12 2, 18 -12, 28 -22 C 38 -32, 32 -48, 24 -48 C 24 -36, 14 -22, -2 6 Z" 
-                      fill="#1e1328" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
-                <!-- 角身螺纹细线 -->
-                <path d="M -18 -18 C -14 -20, -10 -16, -10 -14 M -26 -30 C -22 -32, -18 -28, -18 -26" stroke="#4c1d95" stroke-width="1.8" fill="none"/>
-                <path d="M 18 -18 C 14 -20, 10 -16, 10 -14 M 26 -30 C 22 -32, 18 -28, 18 -26" stroke="#4c1d95" stroke-width="1.8" fill="none"/>
-
-                <!-- 右侧黑金魔法权杖 (顶端镶嵌幽绿魔球) -->
-                <g transform="translate(34, -14) rotate(16)">
-                    <!-- 权杖黑杖身 -->
-                    <line x1="0" y1="24" x2="0" y2="-12" stroke="#222" stroke-width="3.5" stroke-linecap="round"/>
-                    <line x1="0" y1="24" x2="0" y2="-12" stroke="#ca8a04" stroke-width="1.8" stroke-linecap="round"/>
-                    <!-- 权杖爪形托座 -->
-                    <path d="M -6 -10 C -6 -16, 6 -16, 6 -10" stroke="#ca8a04" stroke-width="2.5" fill="none"/>
-                    <!-- 顶端幽绿发光魔珠 (大光晕 + 发光球) -->
-                    <circle cx="0" cy="-18" r="9" fill="#22c55e" opacity="0.35" class="glow-pulse-circle"/>
-                    <circle cx="0" cy="-18" r="6" fill="#86efac" stroke="#222" stroke-width="2"/>
-                    <circle cx="-1.5" cy="-19.5" r="1.8" fill="#ffffff"/>
+            <g class="topper-group horns-scepter-topper">
+                <!-- 底部幽绿魔法烟雾光环 -->
+                <ellipse cx="0" cy="2" rx="44" ry="8" fill="#22c55e" opacity="0.32"/>
+                <!-- 经典黑魔女玛瑟菲森特优雅弯曲双角 (先外展再向内微卷收尖，气场十足绝不像筷子) -->
+                <path d="M -8 4 C -24 2, -46 -12, -46 -32 C -46 -46, -34 -56, -24 -52 C -32 -44, -30 -30, -20 -20 C -12 -12, -4 -4, 0 4 Z"
+                      fill="#1e112a" stroke="#11081a" stroke-width="3" stroke-linejoin="round"/>
+                <path d="M 8 4 C 24 2, 46 -12, 46 -32 C 46 -46, 34 -56, 24 -52 C 32 -44, 30 -30, 20 -20 C 12 -12, 4 -4, 0 4 Z"
+                      fill="#1e112a" stroke="#11081a" stroke-width="3" stroke-linejoin="round"/>
+                <!-- 双角暗紫罗兰螺纹纹理高光 -->
+                <path d="M -28 -14 C -24 -18, -18 -14, -18 -10 M -38 -26 C -33 -30, -28 -26, -28 -22 M -40 -40 C -35 -42, -31 -39, -31 -36"
+                      stroke="#9333ea" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.85"/>
+                <path d="M 28 -14 C 24 -18, 18 -14, 18 -10 M 38 -26 C 33 -30, 28 -26, 28 -22 M 40 -40 C 35 -42, 31 -39, 31 -36"
+                      stroke="#9333ea" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.85"/>
+                <!-- 中央暗金紫晶额饰王冠结 -->
+                <path d="M -14 4 L 0 -10 L 14 4 L 0 8 Z" fill="#4c1d95" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+                <polygon points="0,-6 4,0 0,5 -4,0" fill="#4ade80" stroke="#222" stroke-width="1.2"/>
+                <!-- 右侧斜插的华丽黑金翡翠魔珠权杖 -->
+                <g transform="translate(38, -22) rotate(18)">
+                    <line x1="0" y1="26" x2="0" y2="-10" stroke="#181020" stroke-width="5.2" stroke-linecap="round"/>
+                    <line x1="0" y1="26" x2="0" y2="-10" stroke="#ca8a04" stroke-width="2.2" stroke-linecap="round"/>
+                    <!-- 金色爪托 -->
+                    <path d="M -8 -10 C -9 -18, 9 -18, 8 -10" stroke="#facc15" stroke-width="2.8" fill="none"/>
+                    <!-- 幽绿璀璨魔珠 -->
+                    <circle cx="0" cy="-19" r="12" fill="#22c55e" opacity="0.35"/>
+                    <circle cx="0" cy="-19" r="7.5" fill="#4ade80" stroke="#222" stroke-width="2.2"/>
+                    <circle cx="-2.2" cy="-21.2" r="2.2" fill="#ffffff"/>
                 </g>
+                <!-- 飘浮幽绿魔火火星 -->
+                <circle cx="-32" cy="-54" r="2.2" fill="#4ade80"/>
+                <circle cx="14" cy="-42" r="2" fill="#86efac"/>
             </g>
         `,
-        // 🧞 阿拉丁神灯与云月 (射手座与阿拉丁专属：纯金神灯、喷吐蓝烟与金色月牙)
+        // 🧞 阿拉丁神灯与云月 (射手座·星野魔毯：构图优雅平衡！左侧璀璨金新月 + 中央梦幻青烟 + 右侧华丽鎏金神灯)
         genie_lamp_moon: () => `
-            <g class="topper-group genie-lamp-moon-topper" transform="translate(120, 0)">
-                <!-- 天际金色月牙 (左上方) -->
-                <g transform="translate(-10, -28)">
-                    <path d="M -8 14 A 12 12 0 0 0 10 -4 A 14 14 0 0 1 -8 14 Z" fill="#fde047" stroke="#222" stroke-width="2"/>
-                    <circle cx="16" cy="-2" r="1.5" fill="#fde047"/>
+            <g class="topper-group genie-lamp-moon-topper">
+                <!-- 左上方：清晰璀璨的金色新月 (不被任何云雾遮挡！) -->
+                <g transform="translate(-44, -36) rotate(-12)">
+                    <circle cx="0" cy="0" r="18" fill="#fef08a" opacity="0.25"/>
+                    <path d="M 4 -14 A 14 14 0 1 0 12 10 A 11 11 0 1 1 4 -14 Z" fill="#fde047" stroke="#222" stroke-width="2.4" stroke-linejoin="round"/>
+                    <path d="M 14 -6 L 16 -3 L 19 -1 L 16 1 L 14 4 L 12 1 L 9 -1 L 12 -3 Z" fill="#fef08a"/>
                 </g>
-
-                <!-- 纯金阿拉丁神灯 (壶身、长壶嘴与金色把手) -->
+                <!-- 壶嘴袅袅盘旋升起的梦幻青蓝精灵魔烟 -->
+                <g transform="translate(-14, -22)">
+                    <path d="M 6 8 C -2 4, -10 2, -12 -6 C -16 -12, -8 -20, 0 -18 C 4 -26, 16 -24, 18 -16 C 24 -14, 22 -4, 14 -2 C 10 0, 8 4, 6 8 Z"
+                          fill="#bae6fd" fill-opacity="0.88" stroke="#0284c7" stroke-width="2" stroke-linejoin="round"/>
+                    <circle cx="2" cy="-11" r="4" fill="#ffffff" opacity="0.85"/>
+                    <circle cx="10" cy="-14" r="2.5" fill="#fef08a"/>
+                    <circle cx="-4" cy="-8" r="2" fill="#ffffff"/>
+                </g>
+                <!-- 居中偏右：华丽纯金阿拉丁神灯 (稳稳坐落夜幕星云之上) -->
                 <g transform="translate(18, -4)">
-                    <!-- 纯金神灯底座与肚身 -->
-                    <ellipse cx="0" cy="14" rx="14" ry="4" fill="#ca8a04" stroke="#222" stroke-width="2.4"/>
-                    <path d="M -16 12 C -22 6, -18 -4, 0 -6 C 18 -4, 22 6, 16 12 Z" fill="#facc15" stroke="#222" stroke-width="2.6"/>
-                    <!-- 弯曲长壶嘴 (向左伸出) -->
-                    <path d="M -16 4 C -28 4, -38 -6, -34 -14 L -30 -12 C -32 -6, -24 -2, -14 0 Z" fill="#facc15" stroke="#222" stroke-width="2.4"/>
-                    <!-- 神灯提手环 (向右大环) -->
-                    <path d="M 14 2 C 28 2, 28 14, 12 12" stroke="#ca8a04" stroke-width="4.5" fill="none"/>
-                    <path d="M 14 2 C 28 2, 28 14, 12 12" stroke="#222" stroke-width="2" fill="none"/>
-                    <!-- 壶盖金小顶珠 -->
-                    <circle cx="0" cy="-9" r="2.5" fill="#fde047" stroke="#222" stroke-width="1.6"/>
-                </g>
-
-                <!-- 壶嘴袅袅喷出的梦幻浅蓝祥云烟雾 -->
-                <g transform="translate(-20, -18)">
-                    <path d="M 0 4 C -6 -2, -14 0, -16 -6 C -18 -12, -10 -18, -4 -16 C -2 -22, 6 -20, 8 -16 C 14 -16, 16 -8, 10 -4 Z" 
-                          fill="#bae6fd" opacity="0.8" stroke="#38bdf8" stroke-width="1.8"/>
-                    <circle cx="-6" cy="-8" r="3" fill="#ffffff" opacity="0.9"/>
+                    <!-- 神灯底座 -->
+                    <ellipse cx="0" cy="6" rx="16" ry="4.5" fill="#b45309" stroke="#222" stroke-width="2.4"/>
+                    <path d="M -8 4 L -5 -1 L 5 -1 L 8 4 Z" fill="#eab308" stroke="#222" stroke-width="2"/>
+                    <!-- 优雅提手金环 -->
+                    <path d="M 16 -6 C 32 -12, 32 4, 14 2" stroke="#222" stroke-width="6.5" stroke-linecap="round" fill="none"/>
+                    <path d="M 16 -6 C 32 -12, 32 4, 14 2" stroke="#facc15" stroke-width="3" stroke-linecap="round" fill="none"/>
+                    <!-- 细长上翘流线壶嘴 -->
+                    <path d="M -16 -4 C -28 -5, -38 -14, -35 -21 L -29 -19 C -31 -14, -24 -10, -14 -9 Z"
+                          fill="#facc15" stroke="#222" stroke-width="2.4" stroke-linejoin="round"/>
+                    <!-- 饱满灯腹 -->
+                    <path d="M -19 -4 C -24 -12, -14 -19, 0 -19 C 14 -19, 24 -12, 19 -4 C 16 2, -16 2, -19 -4 Z"
+                          fill="#facc15" stroke="#222" stroke-width="2.6" stroke-linejoin="round"/>
+                    <!-- 灯腹雕花高光与小宝石 -->
+                    <path d="M -11 -11 Q 0 -15 11 -11" stroke="#fef9c3" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+                    <circle cx="0" cy="-7" r="2.5" fill="#ef4444" stroke="#222" stroke-width="1.2"/>
+                    <!-- 壶盖顶珠 -->
+                    <path d="M -7 -19 Q 0 -25 7 -19 Z" fill="#eab308" stroke="#222" stroke-width="2"/>
+                    <circle cx="0" cy="-24" r="2.8" fill="#fde047" stroke="#222" stroke-width="1.6"/>
                 </g>
             </g>
         `,
-        // ❄️ 北山冰冕大晶簇 (摩羯座与艾莎专属：多支高耸错落高透大冰晶王冠与飘雪)
+        // ❄️ 北山冰冕大晶簇 (摩羯座·北山冰冕：对称七棱立体高透大冰晶王冠簇 + 纯手绘矢量六角冰晶雪花，告别系统 emoji！)
         ice_spire_crown: () => `
-            <g class="topper-group ice-spire-crown-topper" transform="translate(120, 2)">
-                <!-- 冰雪光晕环 -->
-                <ellipse cx="0" cy="14" rx="44" ry="8" fill="#38bdf8" opacity="0.25" class="glow-pulse-circle"/>
-
-                <!-- 多柱层次分明的高耸冰晶簇 (利用尖锐多边形构建) -->
-                <!-- 最左小冰晶 -->
-                <polygon points="-42,12 -38,-12 -32,-8 -36,12" fill="#bae6fd" stroke="#222" stroke-width="2"/>
-                <!-- 次左中冰晶 -->
-                <polygon points="-30,12 -26,-28 -18,-22 -22,12" fill="#e0f2fe" stroke="#222" stroke-width="2.4"/>
-                <line x1="-24" y1="-26" x2="-22" y2="12" stroke="#ffffff" stroke-width="2"/>
-                <!-- 中央大冰晶尖峰 (最高，挺立至 -48) -->
-                <polygon points="-12,12 0,-48 12,12" fill="#e0f2fe" stroke="#222" stroke-width="3"/>
-                <polygon points="-6,12 0,-46 4,12" fill="#ffffff"/>
-                <!-- 次右中冰晶 -->
-                <polygon points="22,12 18,-28 26,-22 30,12" fill="#e0f2fe" stroke="#222" stroke-width="2.4"/>
-                <line x1="24" y1="-26" x2="22" y2="12" stroke="#ffffff" stroke-width="2"/>
-                <!-- 最右小冰晶 -->
-                <polygon points="36,12 32,-12 38,-8 42,12" fill="#bae6fd" stroke="#222" stroke-width="2"/>
-
-                <!-- 周围飘舞的小六角雪花 -->
-                <text x="-48" y="-12" font-size="12" fill="#38bdf8">❄</text>
-                <text x="40" y="-14" font-size="12" fill="#38bdf8">❄</text>
-                <text x="-18" y="-36" font-size="9" fill="#bae6fd">❄</text>
-                <text x="14" y="-36" font-size="9" fill="#bae6fd">❄</text>
+            <g class="topper-group ice-spire-crown-topper">
+                <!-- 底部清澈冰蓝光环 -->
+                <ellipse cx="0" cy="4" rx="52" ry="9" fill="#38bdf8" opacity="0.28"/>
+                <!-- 外侧小冰晶柱 (左右对称) -->
+                <polygon points="-48,4 -42,-20 -34,-14 -38,4" fill="#7dd3fc" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+                <polygon points="48,4 42,-20 34,-14 38,4" fill="#7dd3fc" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+                <!-- 次层中冰晶峰 (多面高透切面) -->
+                <polygon points="-34,4 -26,-36 -14,-24 -18,4" fill="#bae6fd" stroke="#222" stroke-width="2.5" stroke-linejoin="round"/>
+                <polygon points="-26,-36 -24,4 -18,4 -14,-24" fill="#e0f2fe"/>
+                <polygon points="34,4 26,-36 14,-24 18,4" fill="#bae6fd" stroke="#222" stroke-width="2.5" stroke-linejoin="round"/>
+                <polygon points="26,-36 24,4 18,4 14,-24" fill="#ffffff" opacity="0.8"/>
+                <!-- 中央最高女王主冰冕尖峰 -->
+                <polygon points="-16,4 0,-54 16,4" fill="#e0f2fe" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
+                <polygon points="-16,4 0,-54 0,4" fill="#ffffff" opacity="0.92"/>
+                <polygon points="0,-54 16,4 0,4" fill="#7dd3fc" opacity="0.72"/>
+                <line x1="0" y1="-52" x2="0" y2="4" stroke="#0284c7" stroke-width="1.6" opacity="0.65"/>
+                <!-- 冠底碎冰晶镶边 -->
+                <polygon points="-12,4 0,-12 12,4" fill="#38bdf8" stroke="#222" stroke-width="2" stroke-linejoin="round"/>
+                <polygon points="-5,4 0,-6 5,4" fill="#ffffff"/>
+                <!-- 纯手绘矢量六角雪花 (彻底替代系统字体❄) -->
+                <g transform="translate(-48, -32) scale(0.85)" stroke="#38bdf8" stroke-width="2" stroke-linecap="round">
+                    <line x1="0" y1="-8" x2="0" y2="8"/><line x1="-7" y1="-4" x2="7" y2="4"/><line x1="-7" y1="4" x2="7" y2="-4"/>
+                    <circle cx="0" cy="0" r="2" fill="#ffffff" stroke="none"/>
+                </g>
+                <g transform="translate(48, -32) scale(0.85)" stroke="#38bdf8" stroke-width="2" stroke-linecap="round">
+                    <line x1="0" y1="-8" x2="0" y2="8"/><line x1="-7" y1="-4" x2="7" y2="4"/><line x1="-7" y1="4" x2="7" y2="-4"/>
+                    <circle cx="0" cy="0" r="2" fill="#ffffff" stroke="none"/>
+                </g>
+                <path d="M 0 -62 L 2 -58 L 6 -56 L 2 -54 L 0 -50 L -2 -54 L -6 -56 L -2 -58 Z" fill="#ffffff"/>
             </g>
         `,
-        // 🌊 翻滚海浪与寻航帆船 (水瓶座与莫阿娜专属：翻滚白沫碧浪、红螺旋风帆独木舟与红扶桑花)
+        // 🌊 翻滚海浪与寻航帆船 (水瓶座·倒悬碧海：大气磅礴翻卷碧浪 + 莫阿娜红螺旋帆独木舟 + 娇艳热带红扶桑花，稳坐海盐冰盖！)
         wave_and_canoe: () => `
-            <g class="topper-group wave-canoe-topper" transform="translate(120, 2)">
-                <!-- 翻滚碧蓝滔天巨浪 (向左卷曲拍击) -->
-                <path d="M -45 16 C -50 4, -42 -12, -28 -18 C -14 -24, 0 -8, -12 -2 C -18 2, -22 -4, -18 -8" 
-                      stroke="#222" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-                <path d="M -45 16 C -50 4, -42 -12, -28 -18 C -14 -24, 0 -8, -12 -2 C -18 2, -22 -4, -18 -8 Z" 
-                      fill="#38bdf8" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
-                <!-- 浪花雪白泡沫团 -->
-                <circle cx="-28" cy="-18" r="5" fill="#ffffff" stroke="#222" stroke-width="1.8"/>
-                <circle cx="-20" cy="-14" r="4" fill="#ffffff" stroke="#222" stroke-width="1.6"/>
-                <circle cx="-36" cy="-12" r="4" fill="#ffffff" stroke="#222" stroke-width="1.6"/>
-
-                <!-- 寻航独木帆船 (右侧浪头迎风航行) -->
-                <g transform="translate(18, -10)">
-                    <!-- 木舟船体 -->
-                    <path d="M -16 10 Q 0 16 18 8 L 14 5 Q 0 10 -12 7 Z" fill="#78350f" stroke="#222" stroke-width="2"/>
-                    <!-- 独木舟桅杆 -->
-                    <line x1="0" y1="8" x2="0" y2="-24" stroke="#451a03" stroke-width="2.5" stroke-linecap="round"/>
-                    <!-- 三角草织风帆 (带红螺旋图腾) -->
-                    <polygon points="0,-22 16,-4 0,-4" fill="#fef3c7" stroke="#222" stroke-width="2"/>
-                    <!-- 塔菲缇之心红色螺旋纹 -->
-                    <path d="M 6 -12 C 4 -15, 8 -16, 9 -14 C 10 -12, 7 -10, 6 -12 Z" stroke="#dc2626" stroke-width="1.8" fill="none"/>
+            <g class="topper-group wave-canoe-topper">
+                <!-- 左侧：饱满翻滚的碧蓝白沫巨浪 -->
+                <g transform="translate(-14, 2)">
+                    <path d="M -46 4 C -54 -14, -40 -34, -18 -36 C 0 -38, 12 -22, 0 -14 C -8 -10, -14 -16, -8 -22 C -18 -24, -26 -14, -22 4 Z"
+                          fill="#0ea5e9" stroke="#222" stroke-width="2.8" stroke-linejoin="round"/>
+                    <path d="M -38 2 C -42 -12, -30 -26, -14 -28 C -2 -28, 4 -20, -2 -16" stroke="#7dd3fc" stroke-width="3" stroke-linecap="round" fill="none"/>
+                    <!-- 翻涌雪白浪花泡沫团 -->
+                    <circle cx="-18" cy="-35" r="6" fill="#ffffff" stroke="#222" stroke-width="2"/>
+                    <circle cx="-7" cy="-31" r="5" fill="#ffffff" stroke="#222" stroke-width="2"/>
+                    <circle cx="-29" cy="-30" r="4.8" fill="#ffffff" stroke="#222" stroke-width="1.8"/>
+                    <circle cx="1" cy="-21" r="4" fill="#ffffff" stroke="#222" stroke-width="1.8"/>
                 </g>
-
-                <!-- 一朵盛开的热带红扶桑花 (木槿花) -->
-                <g transform="translate(-2, 10)">
-                    <circle cx="0" cy="0" r="4" fill="#facc15"/>
+                <!-- 右侧：破浪前行的莫阿娜寻航独木帆船 -->
+                <g transform="translate(24, -4) rotate(-5)">
+                    <!-- 船尾溅起的白浪 -->
+                    <path d="M -22 6 Q 0 12 24 6" stroke="#e0f2fe" stroke-width="4" stroke-linecap="round" fill="none"/>
+                    <!-- 独木舟桅杆与风帆 (醒目饱满的草织风帆+红色塔菲缇螺旋) -->
+                    <line x1="-2" y1="2" x2="-2" y2="-38" stroke="#451a03" stroke-width="3.2" stroke-linecap="round"/>
+                    <path d="M -2 -36 C 14 -28, 22 -14, 22 -4 L -2 -6 Z" fill="#fef3c7" stroke="#222" stroke-width="2.4" stroke-linejoin="round"/>
+                    <!-- 红色螺旋图腾 -->
+                    <path d="M 8 -18 C 5 -22, 12 -24, 14 -19 C 16 -14, 9 -11, 6 -15 C 4 -17, 7 -19, 9 -17"
+                          stroke="#dc2626" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+                    <!-- 帆顶飘带 -->
+                    <path d="M -2 -38 Q 6 -42 12 -38" stroke="#ef4444" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+                    <!-- 深棕木舟船体 -->
+                    <path d="M -22 0 Q 0 10 24 -2 L 19 6 Q 0 12 -18 5 Z" fill="#92400e" stroke="#222" stroke-width="2.4" stroke-linejoin="round"/>
+                </g>
+                <!-- 前方点缀：盛开的热带红扶桑花 (配嫩绿叶片) -->
+                <g transform="translate(-8, -2)">
+                    <path d="M -12 4 C -20 0, -20 -8, -10 -6 Z" fill="#22c55e" stroke="#222" stroke-width="1.6"/>
+                    <path d="M 12 4 C 20 0, 20 -8, 10 -6 Z" fill="#22c55e" stroke="#222" stroke-width="1.6"/>
                     ${[0, 72, 144, 216, 288].map(deg => `
-                        <circle cx="${7 * Math.cos(deg * Math.PI / 180)}" cy="${7 * Math.sin(deg * Math.PI / 180)}" r="4.5" fill="#ef4444" stroke="#222" stroke-width="1.6"/>
+                        <circle cx="${(7.5 * Math.cos(deg * Math.PI / 180)).toFixed(1)}" cy="${(7.5 * Math.sin(deg * Math.PI / 180)).toFixed(1)}" r="5.2" fill="#ef4444" stroke="#222" stroke-width="1.8"/>
                     `).join("")}
-                    <circle cx="0" cy="0" r="2.5" fill="#fef08a" stroke="#222" stroke-width="1.2"/>
+                    <circle cx="0" cy="0" r="3.4" fill="#fde047" stroke="#222" stroke-width="1.4"/>
+                    <line x1="0" y1="0" x2="2" y2="-6" stroke="#fef08a" stroke-width="1.8" stroke-linecap="round"/>
+                    <circle cx="2.5" cy="-6.5" r="1.6" fill="#fde047"/>
                 </g>
             </g>
         `,
-        // 🏮 金发长辫与飞天天灯 (双鱼座与长发公主专属：金色长发发辫环绕杯沿点缀小花、冉冉升空发光天灯)
+        // 🏮 金发长辫与飞天天灯 (双鱼座·星灯绮梦：饱满立体的鱼骨编织金发辫+五瓣鲜花环绕雪顶 + 5盏璀璨光晕升空天灯！)
         rapunzel_hair_lanterns: () => `
-            <g class="topper-group rapunzel-lanterns-topper" transform="translate(120, 0)">
-                <!-- 金色长发发辫 (环绕杯沿波浪编织) -->
-                <path d="M -48 12 C -32 4, -16 18, 0 10 C 16 4, 32 16, 48 10" stroke="#ca8a04" stroke-width="8" stroke-linecap="round" fill="none"/>
-                <path d="M -48 12 C -32 4, -16 18, 0 10 C 16 4, 32 16, 48 10" stroke="#facc15" stroke-width="5.5" stroke-linecap="round" fill="none"/>
-                <path d="M -48 12 C -32 4, -16 18, 0 10 C 16 4, 32 16, 48 10" stroke="#222" stroke-width="2" stroke-linecap="round" fill="none"/>
-                
-                <!-- 发辫间点缀的小花朵 (粉红与小白花) -->
-                <circle cx="-28" cy="8" r="3" fill="#f43f5e" stroke="#222" stroke-width="1.2"/>
-                <circle cx="-10" cy="14" r="2.5" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
-                <circle cx="14" cy="8" r="3" fill="#c084fc" stroke="#222" stroke-width="1.2"/>
-                <circle cx="32" cy="14" r="2.5" fill="#f43f5e" stroke="#222" stroke-width="1.2"/>
-
-                <!-- 冉冉升腾的多盏发光孔明灯 (天灯) -->
-                <!-- 天灯 1 (最高，中央偏左) -->
-                <g transform="translate(-12, -26) scale(0.9)">
-                    <rect x="-8" y="-12" width="16" height="20" rx="3" fill="#fef08a" stroke="#222" stroke-width="2"/>
-                    <circle cx="0" cy="0" r="5" fill="#f59e0b" opacity="0.85"/>
-                    <line x1="-8" y1="8" x2="8" y2="8" stroke="#ca8a04" stroke-width="1.6"/>
-                    <circle cx="0" cy="0" r="10" fill="#fde047" opacity="0.3" class="glow-pulse-circle"/>
+            <g class="topper-group rapunzel-lanterns-topper">
+                <!-- 冉冉升空的 5 盏温暖孔明灯 (带柔和光晕与太阳徽记，错落高飞) -->
+                <!-- 天灯 1：主灯 (中偏左最高) -->
+                <g transform="translate(-14, -42) scale(0.95)">
+                    <circle cx="0" cy="0" r="17" fill="#fde047" opacity="0.32"/>
+                    <path d="M -9 -12 Q 0 -15 9 -12 L 7 10 Q 0 12 -7 10 Z" fill="#fef08a" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+                    <circle cx="0" cy="1" r="5" fill="#f59e0b" opacity="0.88"/>
+                    <circle cx="0" cy="2" r="2.4" fill="#ffffff"/>
+                    <line x1="-7" y1="10" x2="7" y2="10" stroke="#b45309" stroke-width="1.8"/>
                 </g>
-                <!-- 天灯 2 (右上) -->
-                <g transform="translate(24, -32) scale(0.75)">
-                    <rect x="-8" y="-12" width="16" height="20" rx="3" fill="#fef08a" stroke="#222" stroke-width="2"/>
-                    <circle cx="0" cy="0" r="5" fill="#f59e0b" opacity="0.85"/>
-                    <circle cx="0" cy="0" r="9" fill="#fde047" opacity="0.3" class="glow-pulse-circle"/>
+                <!-- 天灯 2：右上高灯 -->
+                <g transform="translate(26, -46) scale(0.82)">
+                    <circle cx="0" cy="0" r="16" fill="#fde047" opacity="0.3"/>
+                    <path d="M -9 -12 Q 0 -15 9 -12 L 7 10 Q 0 12 -7 10 Z" fill="#fef08a" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+                    <circle cx="0" cy="1" r="5" fill="#f59e0b" opacity="0.85"/>
+                    <circle cx="0" cy="2" r="2.2" fill="#ffffff"/>
                 </g>
-                <!-- 天灯 3 (左下) -->
-                <g transform="translate(-36, -14) scale(0.65)">
-                    <rect x="-8" y="-12" width="16" height="20" rx="3" fill="#fde047" stroke="#222" stroke-width="2.2"/>
-                    <circle cx="0" cy="0" r="4.5" fill="#ea580c"/>
+                <!-- 天灯 3：左侧低飞灯 -->
+                <g transform="translate(-44, -26) scale(0.7)">
+                    <circle cx="0" cy="0" r="14" fill="#fde047" opacity="0.28"/>
+                    <path d="M -9 -12 Q 0 -15 9 -12 L 7 10 Q 0 12 -7 10 Z" fill="#fde047" stroke="#222" stroke-width="2.3" stroke-linejoin="round"/>
+                    <circle cx="0" cy="1" r="4.5" fill="#ea580c"/>
                 </g>
-                <!-- 天灯 4 (最右下) -->
-                <g transform="translate(42, -18) scale(0.6)">
-                    <rect x="-8" y="-12" width="16" height="20" rx="3" fill="#fde047" stroke="#222" stroke-width="2.2"/>
-                    <circle cx="0" cy="0" r="4.5" fill="#ea580c"/>
+                <!-- 天灯 4：右侧中灯 -->
+                <g transform="translate(46, -24) scale(0.68)">
+                    <circle cx="0" cy="0" r="14" fill="#fde047" opacity="0.28"/>
+                    <path d="M -9 -12 Q 0 -15 9 -12 L 7 10 Q 0 12 -7 10 Z" fill="#fde047" stroke="#222" stroke-width="2.3" stroke-linejoin="round"/>
+                    <circle cx="0" cy="1" r="4.5" fill="#ea580c"/>
                 </g>
+                <!-- 天灯 5：中央迷你远景天灯 -->
+                <g transform="translate(6, -28) scale(0.56)">
+                    <path d="M -9 -12 Q 0 -15 9 -12 L 7 10 Q 0 12 -7 10 Z" fill="#fef08a" stroke="#222" stroke-width="2.6" stroke-linejoin="round"/>
+                    <circle cx="0" cy="1" r="4.5" fill="#f59e0b"/>
+                </g>
+                <!-- 环绕雪顶前沿的饱满立体金色编织长发辫 (一节节编织花结，绝不再是细折线) -->
+                <g transform="translate(0, 6)">
+                    <!-- 编织发节 1~6 -->
+                    <ellipse cx="-48" cy="2" rx="12" ry="7" transform="rotate(-16 -48 2)" fill="#facc15" stroke="#222" stroke-width="2.5"/>
+                    <ellipse cx="-30" cy="-1" rx="13" ry="7.5" transform="rotate(14 -30 -1)" fill="#fde047" stroke="#222" stroke-width="2.5"/>
+                    <ellipse cx="-10" cy="1" rx="13" ry="7.5" transform="rotate(-12 -10 1)" fill="#facc15" stroke="#222" stroke-width="2.5"/>
+                    <ellipse cx="10" cy="1" rx="13" ry="7.5" transform="rotate(12 10 1)" fill="#fde047" stroke="#222" stroke-width="2.5"/>
+                    <ellipse cx="30" cy="-1" rx="13" ry="7.5" transform="rotate(-14 30 -1)" fill="#facc15" stroke="#222" stroke-width="2.5"/>
+                    <ellipse cx="48" cy="2" rx="12" ry="7" transform="rotate(16 48 2)" fill="#fde047" stroke="#222" stroke-width="2.5"/>
+                    <!-- 金属发丝光泽纹 -->
+                    <path d="M -52 1 Q -46 -2 -42 2 M -34 -2 Q -28 -5 -24 -1 M -14 0 Q -8 -3 -4 1 M 6 0 Q 12 -3 16 1 M 26 -2 Q 32 -5 36 -1 M 44 1 Q 50 -2 54 2"
+                          stroke="#fef9c3" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+                    <!-- 缀满发辫的娇俏小花朵 (粉、紫、白) -->
+                    <g transform="translate(-38, -2)">
+                        <circle cx="-3" cy="-2" r="2.8" fill="#f472b6" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="3" cy="-2" r="2.8" fill="#f472b6" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="0" cy="3" r="2.8" fill="#f472b6" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="0" cy="0" r="2" fill="#fef08a"/>
+                    </g>
+                    <g transform="translate(-18, 3)">
+                        <circle cx="-2.6" cy="-2" r="2.5" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="2.6" cy="-2" r="2.5" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="0" cy="2.6" r="2.5" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="0" cy="0" r="1.8" fill="#facc15"/>
+                    </g>
+                    <g transform="translate(2, -1)">
+                        <circle cx="-3" cy="-2" r="2.8" fill="#c084fc" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="3" cy="-2" r="2.8" fill="#c084fc" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="0" cy="3" r="2.8" fill="#c084fc" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="0" cy="0" r="2" fill="#fef08a"/>
+                    </g>
+                    <g transform="translate(22, 3)">
+                        <circle cx="-2.6" cy="-2" r="2.5" fill="#fb7185" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="2.6" cy="-2" r="2.5" fill="#fb7185" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="0" cy="2.6" r="2.5" fill="#fb7185" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="0" cy="0" r="1.8" fill="#fef08a"/>
+                    </g>
+                    <g transform="translate(40, -1)">
+                        <circle cx="-2.6" cy="-2" r="2.5" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="2.6" cy="-2" r="2.5" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="0" cy="2.6" r="2.5" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
+                        <circle cx="0" cy="0" r="1.8" fill="#facc15"/>
+                    </g>
+                </g>
+                <!-- 梦幻星点 -->
+                <circle cx="-28" cy="-54" r="2" fill="#fef08a"/>
+                <circle cx="8" cy="-58" r="2.2" fill="#ffffff"/>
             </g>
         `
     }
