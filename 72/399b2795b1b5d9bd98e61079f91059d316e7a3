@@ -1,0 +1,14 @@
+deploy/push-and-pull.ps1
+  h_784d76c5d0e1d4 111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.8",
+  "base_commit_sha": "72399b2795b1b5d9bd98e61079f91059d316e7a3",
+  "prompts": {},
+  "humans": {
+    "h_784d76c5d0e1d4": {
+      "author": "Sunflower <tangjiao17@h-partners.com>"
+    }
+  }
+}
