@@ -1,0 +1,16 @@
+.gitignore
+  h_784d76c5d0e1d4 25-29
+deploy/deploy-aios.sh
+  h_784d76c5d0e1d4 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.8",
+  "base_commit_sha": "d9fa2c3509f9366d02bdb76364391f3b0fb5f50e",
+  "prompts": {},
+  "humans": {
+    "h_784d76c5d0e1d4": {
+      "author": "Sunflower <tangjiao17@h-partners.com>"
+    }
+  }
+}
