@@ -108,7 +108,7 @@ $remoteLines = @(
 )
 $remoteScript = ($remoteLines -join "`n") + "`n"
 
-$remoteScript | ssh -o BatchMode=yes -o ConnectTimeout=10 $Server 'bash -s'
+$remoteScript | ssh -o BatchMode=yes -o ConnectTimeout=10 $Server "tr -d '\r' | bash -s"
 if ($LASTEXITCODE -ne 0) {
     Write-Error "服务器同步失败（退出码 $LASTEXITCODE）。"
     exit $LASTEXITCODE
