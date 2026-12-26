@@ -1009,10 +1009,10 @@ body {
     align-items: center;
     justify-content: center;
     background: #ffffff;
-    border: 1.8px solid var(--counter-border);
-    border-radius: 6px;
-    padding: 2px 3px 2px 3px;
-    box-shadow: 1px 1.5px 0px rgba(0,0,0,0.12);
+    border: 1.5px solid #d6c4b2;
+    border-radius: 8px;
+    padding: 3px;
+    box-shadow: 1px 1.5px 0px rgba(0,0,0,0.1);
     cursor: pointer;
     transition: transform 0.15s ease;
 }
@@ -1023,8 +1023,10 @@ body {
 
 .polaroid-qr-canvas {
     display: block;
-    width: 44px;
-    height: 44px;
+    width: 64px;
+    height: 64px;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
     border-radius: 2px;
 }
 

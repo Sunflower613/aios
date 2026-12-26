@@ -3340,6 +3340,226 @@ DRINK_RECIPES.forEach(r => {
     r.code = formatLevelCode(r.level);
 });
 
+// =========================================================================
+// 🔗 特调唯一识别码编解码器 (支持 URL 分享直达复刻，未解锁/无法解析材料自动回退默认或无)
+// 编码格式：CB1-<杯型>.<分层液体与比例>.<小料>.<奶盖>.<顶饰>
+// =========================================================================
+const DrinkCodeCodec = (() => {
+    const B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+    function idxToChar(idx) {
+        if (typeof idx !== "number" || idx < 0 || idx >= B62.length) return "";
+        return B62[idx];
+    }
+
+    function charToIdx(ch) {
+        if (!ch || ch.length !== 1) return -1;
+        return B62.indexOf(ch);
+    }
+
+    function ratioToDenomChar(ratio) {
+        const r = (typeof ratio === "number" && ratio > 0) ? ratio : 1;
+        if (r >= 0.85) return "1";
+        if (r >= 0.42) return "2";
+        if (r >= 0.29) return "3";
+        return "4";
+    }
+
+    function denomCharToRatio(ch) {
+        if (ch === "2") return 0.5;
+        if (ch === "3") return 1 / 3;
+        if (ch === "4") return 0.25;
+        return 1.0;
+    }
+
+    return {
+        // 将当前特调（及可选所属关卡）编码为紧凑且唯一的 URL 安全识别码 (如 CB1-0.01.0.0.0.1)
+        encode(drinkData, meta = {}) {
+            if (!drinkData) return "CB1-0...0..0";
+            const glasses = INGREDIENTS_CATALOG.glasses || [];
+            const liquids = INGREDIENTS_CATALOG.liquids || [];
+            const items = INGREDIENTS_CATALOG.inCupItems || [];
+            const foams = INGREDIENTS_CATALOG.foams || [];
+            const toppers = INGREDIENTS_CATALOG.toppers || [];
+
+            // 1. 杯型
+            const gIdx = glasses.findIndex(g => g.id === (drinkData.glassType || "classic"));
+            const gPart = idxToChar(gIdx >= 0 ? gIdx : 0);
+
+            // 2. 分层液体（每层 2 字符：<液体索引><分母 1/2/3/4>）
+            const rawLayers = (Array.isArray(drinkData.liquids) && drinkData.liquids.length > 0)
+                ? drinkData.liquids
+                : (drinkData.liquid && drinkData.liquid.id ? [drinkData.liquid] : []);
+            const lPart = rawLayers.map(l => {
+                if (!l || !l.id) return "";
+                const li = liquids.findIndex(x => x.id === l.id);
+                if (li < 0) return "";
+                return idxToChar(li) + ratioToDenomChar(l.ratio);
+            }).join("");
+
+            // 3. 杯内小料（去重并按目录索引升序，确保相同配方识别码 100% 唯一稳定）
+            const rawItems = Array.isArray(drinkData.inCupItems) ? drinkData.inCupItems : [];
+            const iIndices = Array.from(new Set(
+                rawItems.map(id => items.findIndex(x => x.id === id)).filter(i => i >= 0)
+            )).sort((a, b) => a - b);
+            const iPart = iIndices.map(idxToChar).join("");
+
+            // 4. 顶层奶盖
+            const fIdx = foams.findIndex(f => f.id === (drinkData.foamLayer || "none"));
+            const fPart = idxToChar(fIdx >= 0 ? fIdx : 0);
+
+            // 5. 核心装饰（去重升序，过滤 none）
+            const rawToppers = (Array.isArray(drinkData.toppers) && drinkData.toppers.length > 0)
+                ? drinkData.toppers
+                : (drinkData.topper && drinkData.topper !== "none" ? [drinkData.topper] : []);
+            const tIndices = Array.from(new Set(
+                rawToppers.filter(id => id && id !== "none").map(id => toppers.findIndex(x => x.id === id)).filter(i => i >= 0)
+            )).sort((a, b) => a - b);
+            const tPart = tIndices.map(idxToChar).join("");
+
+            // 6. 可选关卡号（关卡模式下编入 1 位 Base62 关卡号，自由模式为 0）
+            const isLevelMode = meta && meta.mode === "level" && typeof meta.level === "number" && meta.level >= 1;
+            const lvlPart = isLevelMode ? idxToChar(meta.level) : "0";
+
+            return `CB1-${gPart}.${lPart}.${iPart}.${fPart}.${tPart}.${lvlPart}`;
+        },
+
+        // 解析识别码还原特调与可选关卡号；无法解析或玩家未解锁的材料自动以默认（杯型）或无（液体/小料/奶盖/装饰）代替
+        decode(rawCode, options = {}) {
+            const respectUnlock = options.respectUnlock !== false;
+            const code = (typeof rawCode === "string") ? rawCode.trim() : "";
+            if (!code) return { valid: false, drinkData: null, level: null, fallbackCount: 0 };
+
+            const body = code.startsWith("CB1-") ? code.slice(4) : code;
+            const parts = body.split(".");
+            if (parts.length !== 5 && parts.length !== 6) {
+                return { valid: false, drinkData: null, level: null, fallbackCount: 0 };
+            }
+
+            const [gPart, lPart, iPart, fPart, tPart, lvlPart = ""] = parts;
+            const glasses = INGREDIENTS_CATALOG.glasses || [];
+            const liquids = INGREDIENTS_CATALOG.liquids || [];
+            const items = INGREDIENTS_CATALOG.inCupItems || [];
+            const foams = INGREDIENTS_CATALOG.foams || [];
+            const toppers = INGREDIENTS_CATALOG.toppers || [];
+
+            const isUsable = (cat, id) => {
+                if (!respectUnlock) return true;
+                if (typeof StorageManager !== "undefined" && StorageManager.isUnlocked) {
+                    return StorageManager.isUnlocked(cat, id);
+                }
+                return true;
+            };
+
+            let fallbackCount = 0;
+
+            // 1. 解析杯型（解析失败或未解锁 -> 回退默认玻璃杯 classic）
+            let glassType = "classic";
+            if (gPart) {
+                const gIdx = charToIdx(gPart[0]);
+                const gObj = gIdx >= 0 ? glasses[gIdx] : null;
+                if (gObj && isUsable("glass", gObj.id)) {
+                    glassType = gObj.id;
+                } else {
+                    fallbackCount++;
+                }
+            }
+
+            // 2. 解析分层液体（无法解析或未解锁的层直接跳过用无代替）
+            const decodedLiquids = [];
+            if (lPart) {
+                if (lPart.length % 2 !== 0) fallbackCount++;
+                for (let p = 0; p + 1 < lPart.length; p += 2) {
+                    const lIdx = charToIdx(lPart[p]);
+                    const denomCh = lPart[p + 1];
+                    const lObj = lIdx >= 0 ? liquids[lIdx] : null;
+                    if (lObj && isUsable("liquid", lObj.id) && ["1", "2", "3", "4"].includes(denomCh)) {
+                        decodedLiquids.push({ ...lObj, ratio: denomCharToRatio(denomCh) });
+                    } else {
+                        fallbackCount++;
+                    }
+                }
+            }
+            if (decodedLiquids.length === 1 && decodedLiquids[0].ratio < 1.0 && fallbackCount > 0) {
+                decodedLiquids[0].ratio = 1.0;
+            } else if (decodedLiquids.length > 1) {
+                const sumRatio = decodedLiquids.reduce((acc, l) => acc + l.ratio, 0);
+                if (sumRatio > 1.001) {
+                    decodedLiquids.forEach(l => { l.ratio = l.ratio / sumRatio; });
+                }
+            }
+            const primaryLiquid = decodedLiquids.length > 0
+                ? (decodedLiquids.length === 1
+                    ? { ...decodedLiquids[0] }
+                    : { id: decodedLiquids[decodedLiquids.length - 1].id, name: decodedLiquids.map(l => l.name).join(" + ") })
+                : null;
+
+            // 3. 解析杯内小料（无法解析或未解锁 -> 跳过用无代替）
+            const decodedItems = [];
+            for (let k = 0; k < iPart.length; k++) {
+                const iIdx = charToIdx(iPart[k]);
+                const iObj = iIdx >= 0 ? items[iIdx] : null;
+                if (iObj && isUsable("item", iObj.id)) {
+                    if (!decodedItems.includes(iObj.id)) decodedItems.push(iObj.id);
+                } else {
+                    fallbackCount++;
+                }
+            }
+
+            // 4. 解析顶层奶盖（无法解析或未解锁 -> 回退 none）
+            let foamLayer = "none";
+            if (fPart) {
+                const fIdx = charToIdx(fPart[0]);
+                const fObj = fIdx >= 0 ? foams[fIdx] : null;
+                if (fObj && (fObj.id === "none" || isUsable("foam", fObj.id))) {
+                    foamLayer = fObj.id;
+                } else {
+                    fallbackCount++;
+                }
+            }
+
+            // 5. 解析核心装饰（无法解析或未解锁 -> 跳过用无代替）
+            const decodedToppers = [];
+            for (let k = 0; k < tPart.length; k++) {
+                const tIdx = charToIdx(tPart[k]);
+                const tObj = tIdx >= 0 ? toppers[tIdx] : null;
+                if (tObj && tObj.id !== "none" && isUsable("topper", tObj.id)) {
+                    if (!decodedToppers.includes(tObj.id)) decodedToppers.push(tObj.id);
+                } else {
+                    fallbackCount++;
+                }
+            }
+
+            // 6. 解析关卡编号（若有效且在总关卡范围内返回对应 level，否则为 null -> 自由模式）
+            let targetLevel = null;
+            if (lvlPart && lvlPart !== "0") {
+                const parsedLvl = charToIdx(lvlPart[0]);
+                const maxLevel = Array.isArray(DRINK_RECIPES) ? DRINK_RECIPES.length : 30;
+                if (parsedLvl >= 1 && parsedLvl <= maxLevel) {
+                    targetLevel = parsedLvl;
+                }
+            }
+
+            return {
+                valid: true,
+                level: targetLevel,
+                fallbackCount,
+                rawCode: code,
+                drinkData: {
+                    glassType,
+                    liquid: primaryLiquid,
+                    liquids: decodedLiquids,
+                    inCupItems: decodedItems,
+                    foamLayer,
+                    topper: decodedToppers.length > 0 ? decodedToppers[decodedToppers.length - 1] : "none",
+                    toppers: decodedToppers,
+                    customName: ""
+                }
+            };
+        }
+    };
+})();
+
 window.formatLevelCode = formatLevelCode;
 window.DRINK_RECIPES = DRINK_RECIPES;
 window.MEASURING_CUPS_CATALOG = MEASURING_CUPS_CATALOG;
@@ -3347,5 +3567,6 @@ window.INGREDIENTS_CATALOG = INGREDIENTS_CATALOG;
 window.ACHIEVEMENT_GROUPS_CONFIG = ACHIEVEMENT_GROUPS_CONFIG;
 window.ACHIEVEMENTS_CONFIG = ACHIEVEMENTS_CONFIG;
 window.StorageManager = StorageManager;
+window.DrinkCodeCodec = DrinkCodeCodec;
 
 

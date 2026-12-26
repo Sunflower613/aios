@@ -50,6 +50,34 @@ class ShareCardManager {
     }
 
     /**
+     * 基于当前特调完整配方与所属关卡生成紧凑可逆的唯一识别码 (如 CB1-0.01.0.0.0.1)
+     * 识别码可直接拼入网页链接，好友打开即可自动跳关并还原同款特调（未解锁关卡自动进自由模式）
+     */
+    generateDrinkUniqueCode(drinkData, modeData = {}) {
+        if (typeof window !== "undefined" && window.DrinkCodeCodec && typeof window.DrinkCodeCodec.encode === "function") {
+            return window.DrinkCodeCodec.encode(drinkData, modeData);
+        }
+        return "CB1-0...0..0";
+    }
+
+    /**
+     * 构造附带当前特调唯一识别码的分享链接 (?drink=CB1-...)
+     */
+    buildShareUrl(drinkCode) {
+        if (typeof window === "undefined" || !window.location) return "";
+        try {
+            const urlObj = new URL(window.location.href);
+            if (drinkCode) {
+                urlObj.searchParams.set("drink", drinkCode);
+            }
+            return urlObj.toString();
+        } catch (e) {
+            const base = (window.location.href || "").split("#")[0].split("?")[0];
+            return drinkCode ? `${base}?drink=${encodeURIComponent(drinkCode)}` : base;
+        }
+    }
+
+    /**
      * 核心弹窗展示方法 (双端统一)
      */
     showCard(drinkData, modeData, callbacks = {}) {
@@ -139,7 +167,7 @@ class ShareCardManager {
         const hasQr = Boolean(window.QRCodeEngine);
         const footerBadgeHtml = hasQr ? `
             <div class="polaroid-qr-badge" title="当前网址二维码：扫码即可在线品尝同款特调">
-                <canvas class="polaroid-qr-canvas" id="polaroidQrCanvas" width="46" height="46"></canvas>
+                <canvas class="polaroid-qr-canvas" id="polaroidQrCanvas" width="156" height="156"></canvas>
                 <span class="polaroid-qr-sub">扫码同玩</span>
             </div>
         ` : "";
@@ -268,14 +296,18 @@ class ShareCardManager {
             }
         }
 
-        // 条件化渲染二维码 DOM
+        // 生成当前特调的唯一识别码（含关卡信息）与直达复刻分享链接
+        const drinkCode = this.generateDrinkUniqueCode(drinkData, modeData);
+        const shareUrl = this.buildShareUrl(drinkCode);
+
+        // 条件化渲染二维码 DOM (直接编码带识别码的分享链接，扫码即可打开复刻同款)
         const qrCanvas = document.getElementById("polaroidQrCanvas");
         if (qrCanvas && window.QRCodeEngine) {
             try {
-                window.QRCodeEngine.drawToCanvas(qrCanvas, window.location.href, {
-                    size: 46,
-                    margin: 1,
-                    darkColor: "#2c221a",
+                window.QRCodeEngine.drawToCanvas(qrCanvas, shareUrl || window.location.href, {
+                    size: 160,
+                    margin: 2,
+                    darkColor: "#000000",
                     lightColor: "#ffffff"
                 });
             } catch (err) {
@@ -284,7 +316,7 @@ class ShareCardManager {
         }
 
         // 绑定按钮交互事件
-        this.bindCardActions(drinkName, subtitle, poem, score, stars, isLevel, isPass, drinkSvgHtml, titleInput, callbacks);
+        this.bindCardActions(drinkName, subtitle, poem, score, stars, isLevel, isPass, drinkCode, shareUrl, drinkSvgHtml, titleInput, callbacks);
 
         // 激活展示弹窗
         if (this.dom.modalOverlay) {
@@ -295,7 +327,7 @@ class ShareCardManager {
         }
     }
 
-    bindCardActions(drinkName, subtitle, poem, score, stars, isLevel, isPass, drinkSvgHtml, titleInput, callbacks) {
+    bindCardActions(drinkName, subtitle, poem, score, stars, isLevel, isPass, drinkCode, shareUrl, drinkSvgHtml, titleInput, callbacks) {
         const btnSave = document.getElementById("btnSaveCardImg");
         if (btnSave) {
             btnSave.addEventListener("click", () => {
@@ -307,6 +339,8 @@ class ShareCardManager {
                     score: score,
                     stars: stars,
                     isLevel: isLevel,
+                    drinkCode: drinkCode,
+                    shareUrl: shareUrl,
                     drinkSvgHtml: drinkSvgHtml
                 });
             });
@@ -323,6 +357,8 @@ class ShareCardManager {
                     score: score,
                     stars: stars,
                     isLevel: isLevel,
+                    drinkCode: drinkCode,
+                    shareUrl: shareUrl,
                     drinkSvgHtml: drinkSvgHtml
                 });
             });
@@ -593,10 +629,13 @@ class ShareCardManager {
         }
 
         const drinkName = data.drinkName || "治愈奇迹特调";
+        const drinkCode = data.drinkCode || "CB1-0...0.";
+        const shareUrl = data.shareUrl || this.buildShareUrl(drinkCode);
         const hasQr = Boolean(window.QRCodeEngine);
-        const shareText = hasQr
-            ? `我在治愈特调吧亲手调配了一杯【${drinkName}】，快来扫码品尝吧！🍹`
-            : `我在治愈特调吧亲手调配了一杯【${drinkName}】，快来品尝这杯治愈特调吧！🍹`;
+        const leadLine = hasQr
+            ? `我在治愈特调吧亲手调配了一杯【${drinkName}】，快来扫码或点击链接品尝吧！🍹`
+            : `我在治愈特调吧亲手调配了一杯【${drinkName}】，快来点击链接品尝这杯治愈特调吧！🍹`;
+        const shareText = shareUrl ? `${leadLine}\n${shareUrl}` : `${leadLine}\n特调识别码：${drinkCode}`;
         this.copyTextToClipboard(shareText);
 
         const hasXhsShare = typeof window.xhs !== "undefined" && window.xhs && window.xhs.miniTool && typeof window.xhs.miniTool.share === "function";
@@ -613,10 +652,14 @@ class ShareCardManager {
                 }
             });
         } else if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-            navigator.share({
+            const sharePayload = {
                 title: `治愈特调 · ${drinkName}`,
                 text: shareText
-            }).catch(() => {
+            };
+            if (shareUrl) {
+                sharePayload.url = shareUrl;
+            }
+            navigator.share(sharePayload).catch(() => {
                 this.showToast("文案已复制！请点击右上角【...】分享给好友 🍹");
             });
         } else {
@@ -710,8 +753,8 @@ class ShareCardManager {
         ctx.lineWidth = 2.5;
         ctx.setLineDash([7, 7]);
         ctx.beginPath();
-        ctx.moveTo(32, textStartY + 175);
-        ctx.lineTo(cardW - 32, textStartY + 175);
+        ctx.moveTo(32, textStartY + 168);
+        ctx.lineTo(cardW - 32, textStartY + 168);
         ctx.stroke();
         ctx.setLineDash([]);
 
@@ -719,67 +762,72 @@ class ShareCardManager {
         ctx.fillStyle = "#2c221a";
         ctx.font = "900 24px sans-serif";
         ctx.textAlign = "left";
-        ctx.fillText(data.isLevel ? `得分：${data.score} 分` : "治愈满分", 32, textStartY + 232);
+        ctx.fillText(data.isLevel ? `得分：${data.score} 分` : "治愈满分", 32, textStartY + 236);
 
         ctx.fillStyle = "#8a7566";
         ctx.font = "bold 17px -apple-system, 'PingFang SC', sans-serif";
-        ctx.fillText(data.isLevel ? (data.score === 100 ? "· 奇迹调饮大师 S+" : "· 完美通关") : "· 自由灵感之作", 195, textStartY + 232);
+        ctx.fillText(data.isLevel ? (data.score === 100 ? "· 奇迹调饮大师 S+" : "· 完美通关") : "· 自由灵感之作", 32, textStartY + 268);
 
-        // 底部右侧：自适应渲染印章与二维码
+        // 底部右侧：自适应渲染印章与清晰可扫二维码（恒定 10px 紧致白边 + 严格整数像素，杜绝白边过宽或模块粘连）
         if (window.QRCodeEngine) {
-            // Web 环境：左侧为 COZY BAR 印章，右侧为二维码
-            const sealX = cardW - 225;
-            const sealY = textStartY + 232;
+            const qrTargetUrl = data.shareUrl || this.buildShareUrl(data.drinkCode) || window.location.href;
+            let qrObj = null;
+            let qrCount = 37;
+            try {
+                qrObj = window.QRCodeEngine.generate(qrTargetUrl);
+                qrCount = qrObj.getModuleCount();
+            } catch (err) {
+                console.error("生成二维码矩阵异常", err);
+            }
+
+            // 保持每个码点严格 3px 整数像素（码阵超长时自动回退 2px），外框随码阵精确贴合，四周恒定留 10px 紧致白边
+            const cellPx = qrCount <= 41 ? 3 : 2;
+            const qrDrawSize = qrCount * cellPx;
+            const quietPad = 10;
+            const qrFrameSize = qrDrawSize + quietPad * 2;
+            const qrX = cardW - qrFrameSize - 32;
+            const qrY = textStartY + 188 + Math.round((132 - qrFrameSize) / 2);
+
+            // 左侧为 COZY BAR 印章，与二维码底部齐平
+            const sealX = qrX - 118;
+            const sealY = qrY + qrFrameSize - 6;
             ctx.strokeStyle = "#c2410c";
             ctx.lineWidth = 3.5;
             ctx.fillStyle = "rgba(194, 65, 12, 0.08)";
-            this.roundRect(ctx, sealX, sealY - 40, 92, 50, 10, true, true);
+            this.roundRect(ctx, sealX, sealY - 46, 98, 52, 10, true, true);
 
             ctx.fillStyle = "#c2410c";
             ctx.font = "900 12px sans-serif";
             ctx.textAlign = "center";
-            ctx.fillText("COZY BAR", sealX + 46, sealY - 21);
+            ctx.fillText("COZY BAR", sealX + 49, sealY - 26);
             ctx.font = "bold 13px -apple-system, 'PingFang SC', sans-serif";
-            ctx.fillText("治愈特调馆", sealX + 46, sealY - 4);
-
-            // 右侧二维码
-            const qrSize = 74;
-            const qrX = cardW - 110;
-            const qrY = textStartY + 182;
+            ctx.fillText("治愈特调馆", sealX + 49, sealY - 8);
 
             ctx.fillStyle = "#ffffff";
-            ctx.strokeStyle = "#2c221a";
-            ctx.lineWidth = 2.5;
-            this.roundRect(ctx, qrX, qrY, qrSize, qrSize, 8, true, true);
+            ctx.strokeStyle = "#d6c4b2";
+            ctx.lineWidth = 2;
+            this.roundRect(ctx, qrX, qrY, qrFrameSize, qrFrameSize, 10, true, true);
 
-            try {
-                const qr = window.QRCodeEngine.generate(window.location.href);
-                const count = qr.getModuleCount();
-                const margin = 1;
-                const totalMod = count + margin * 2;
-                const cellSize = qrSize / totalMod;
-
-                ctx.fillStyle = "#2c221a";
-                for (let r = 0; r < count; r++) {
-                    for (let c = 0; c < count; c++) {
-                        if (qr.isDark(r, c)) {
-                            ctx.fillRect(
-                                Math.round(qrX + (c + margin) * cellSize),
-                                Math.round(qrY + (r + margin) * cellSize),
-                                Math.ceil(cellSize),
-                                Math.ceil(cellSize)
-                            );
+            if (qrObj) {
+                ctx.save();
+                ctx.imageSmoothingEnabled = false;
+                ctx.fillStyle = "#000000";
+                const startX = qrX + quietPad;
+                const startY = qrY + quietPad;
+                for (let r = 0; r < qrCount; r++) {
+                    for (let c = 0; c < qrCount; c++) {
+                        if (qrObj.isDark(r, c)) {
+                            ctx.fillRect(startX + c * cellPx, startY + r * cellPx, cellPx, cellPx);
                         }
                     }
                 }
-            } catch (err) {
-                console.error("Canvas 绘制二维码异常", err);
+                ctx.restore();
             }
 
             ctx.fillStyle = "#8a7566";
-            ctx.font = "bold 12px -apple-system, 'PingFang SC', sans-serif";
+            ctx.font = "bold 13px -apple-system, 'PingFang SC', sans-serif";
             ctx.textAlign = "center";
-            ctx.fillText("扫码同玩 🍹", qrX + qrSize / 2, qrY + qrSize + 16);
+            ctx.fillText("扫码同玩 🍹", qrX + qrFrameSize / 2, qrY + qrFrameSize + 20);
         } else {
             // 小红书/轻量环境：无二维码，只有 COZY BAR 治愈特调馆 印章自动靠在最右侧
             const sealW = 106;

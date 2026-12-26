@@ -134,8 +134,67 @@ class BartenderApp {
         this.updateCurrencyDisplay();
         this.initModeView();
         this.resetCup(false); // 确保游戏开局精确使用当前关卡的推荐杯型
+        this.applySharedDrinkFromUrl(); // 若链接携带 ?drink= 识别码，自动复刻该特调（未解锁或无效材料用默认/无代替）
         this.renderIngredientsPanel();
         this.updateDrinkView();
+    }
+
+    // 🔗 启动时解析网页链接中的 ?drink= 特调识别码并自动跳关/复刻呈现
+    applySharedDrinkFromUrl() {
+        if (typeof window === "undefined" || !window.location || !window.DrinkCodeCodec) return;
+        let code = "";
+        try {
+            const params = new URLSearchParams(window.location.search || "");
+            code = params.get("drink") || "";
+        } catch (e) {
+            return;
+        }
+        if (!code || !code.trim()) return;
+
+        const decoded = window.DrinkCodeCodec.decode(code, { respectUnlock: true });
+        if (!decoded || !decoded.valid || !decoded.drinkData) {
+            this.showToast("分享特调识别码无效，已按默认开局载入 🍹", 2400);
+            return;
+        }
+
+        const targetLevel = decoded.level;
+        const canEnterLevel = Boolean(
+            targetLevel &&
+            window.StorageManager &&
+            typeof window.StorageManager.isLevelUnlocked === "function" &&
+            window.StorageManager.isLevelUnlocked(targetLevel)
+        );
+        const levelCode = targetLevel && window.formatLevelCode ? window.formatLevelCode(targetLevel) : targetLevel;
+
+        if (canEnterLevel) {
+            // 目标关卡已解锁：自动跳转至对应关卡并载入特调
+            this.gameMode = "level";
+            this.currentLevel = targetLevel;
+            const targetRecipe = this.getCurrentTargetRecipe();
+            this.selectedChapter = targetRecipe ? (targetRecipe.chapter || 1) : 1;
+            this.initModeView();
+        } else {
+            // 自由模式分享或目标关卡尚未解锁：自动进入自由工坊展示特调
+            this.gameMode = "free";
+            this.initModeView();
+        }
+
+        this.currentDrink = {
+            ...this.currentDrink,
+            ...decoded.drinkData
+        };
+        this.updateDrinkView();
+        this.renderIngredientsPanel();
+        this.updateLiquidProgressText();
+
+        const fallbackTip = decoded.fallbackCount > 0 ? `（${decoded.fallbackCount} 项未解锁/无效材料已用默认或无代替）` : "";
+        if (canEnterLevel) {
+            this.showToast(`✨ 已跳转至第 ${levelCode} 关并载入分享特调${fallbackTip}`, 2800);
+        } else if (targetLevel) {
+            this.showToast(`✨ 第 ${levelCode} 关尚未解锁，已在自由模式为你载入该特调${fallbackTip}`, 3000);
+        } else {
+            this.showToast(`✨ 已在自由模式为你复刻分享特调${fallbackTip}`, 2600);
+        }
     }
 
     initDOM() {
