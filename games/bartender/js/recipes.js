@@ -3296,6 +3296,42 @@ const StorageManager = {
         this.saveData(data);
         const perfectBonus = stars === 3 ? this.checkAndClaimFirstPerfectReward(level, 100) : null;
         return { data, perfectBonus };
+    },
+
+    // 🎁 神秘作弊码/兑换码核销 (Sunflower613：解锁全部物品 + 金币999999 + 钻石999999)
+    redeemCheatCode(rawCode) {
+        const code = (typeof rawCode === "string") ? rawCode.trim() : "";
+        if (!code) {
+            return { success: false, reason: "empty", message: "请先输入兑换码口令哦~" };
+        }
+
+        if (code === "Sunflower613") {
+            const data = this.getData();
+            const catalog = (typeof window !== "undefined" && window.INGREDIENTS_CATALOG) || (typeof INGREDIENTS_CATALOG !== "undefined" ? INGREDIENTS_CATALOG : {});
+            const cups = (typeof window !== "undefined" && window.MEASURING_CUPS_CATALOG) || (typeof MEASURING_CUPS_CATALOG !== "undefined" ? MEASURING_CUPS_CATALOG : []);
+
+            // 解锁全部杯型、原液、杯内小料、顶层奶盖、核心装饰与精准量杯
+            data.unlockedGlasses = Array.from(new Set([...(data.unlockedGlasses || []), ...((catalog.glasses || []).map(i => i.id))]));
+            data.unlockedLiquids = Array.from(new Set([...(data.unlockedLiquids || []), ...((catalog.liquids || []).map(i => i.id))]));
+            data.unlockedItems = Array.from(new Set([...(data.unlockedItems || []), ...((catalog.inCupItems || []).map(i => i.id))]));
+            data.unlockedFoams = Array.from(new Set([...(data.unlockedFoams || []), ...((catalog.foams || []).map(i => i.id))]));
+            data.unlockedToppers = Array.from(new Set([...(data.unlockedToppers || []), ...((catalog.toppers || []).map(i => i.id))]));
+            data.unlockedMeasuringCups = Array.from(new Set([...(data.unlockedMeasuringCups || []), ...(cups.map(c => c.id))]));
+
+            // 金币与钻石直接设为 999999（若当前已超过则保留更高值）
+            data.coins = Math.max(data.coins || 0, 999999);
+            data.diamonds = Math.max(data.diamonds || 0, 999999);
+
+            this.saveData(data);
+            return {
+                success: true,
+                coins: data.coins,
+                diamonds: data.diamonds,
+                message: "🎉 神秘口令【Sunflower613】兑换成功！\n\n已为您解锁全部杯型、原液、小料、奶盖、装饰与量杯，并补满 999,999 💰 金币与 999,999 💎 钻石！快去尽情调配吧~"
+            };
+        }
+
+        return { success: false, reason: "invalid", message: "口令无效或拼写有误，请核对大小写后重试哦~" };
     }
 };
 

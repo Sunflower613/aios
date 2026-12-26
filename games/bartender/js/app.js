@@ -207,6 +207,13 @@ class BartenderApp {
         this.dom.btnCloseSaveManageModal = document.getElementById("btnCloseSaveManageModal");
         this.dom.saveSlotsListContainer = document.getElementById("saveSlotsListContainer");
 
+        // 🎁 神秘兑换码弹窗 DOM
+        this.dom.btnSettingRedeemCode = document.getElementById("btnSettingRedeemCode");
+        this.dom.redeemModal = document.getElementById("redeemModal");
+        this.dom.btnCloseRedeemModal = document.getElementById("btnCloseRedeemModal");
+        this.dom.redeemCodeInput = document.getElementById("redeemCodeInput");
+        this.dom.btnConfirmRedeem = document.getElementById("btnConfirmRedeem");
+
         // 📖 独立配方手账书 DOM
         this.dom.recipeBookModal = document.getElementById("recipeBookModal");
         this.dom.btnCloseRecipeBookModal = document.getElementById("btnCloseRecipeBookModal");
@@ -453,6 +460,39 @@ class BartenderApp {
             this.dom.saveManageModal.addEventListener("click", (e) => {
                 if (e.target === this.dom.saveManageModal) {
                     this.closeSaveManageModal();
+                }
+            });
+        }
+
+        // 设置长条按钮 6：打开神秘兑换码弹窗
+        if (this.dom.btnSettingRedeemCode) {
+            this.dom.btnSettingRedeemCode.addEventListener("click", () => {
+                this.closeSettingsModal(true);
+                this.openRedeemModal();
+            });
+        }
+        if (this.dom.btnCloseRedeemModal) {
+            this.dom.btnCloseRedeemModal.addEventListener("click", () => {
+                this.closeRedeemModal();
+            });
+        }
+        if (this.dom.redeemModal) {
+            this.dom.redeemModal.addEventListener("click", (e) => {
+                if (e.target === this.dom.redeemModal) {
+                    this.closeRedeemModal();
+                }
+            });
+        }
+        if (this.dom.btnConfirmRedeem) {
+            this.dom.btnConfirmRedeem.addEventListener("click", () => {
+                this.handleRedeemSubmit();
+            });
+        }
+        if (this.dom.redeemCodeInput) {
+            this.dom.redeemCodeInput.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    this.handleRedeemSubmit();
                 }
             });
         }
@@ -1255,6 +1295,63 @@ class BartenderApp {
         }
         this.updateSettingsView();
         this.resumeC3Timers();
+    }
+
+    // 🎁 打开与关闭神秘兑换码弹窗
+    openRedeemModal() {
+        this.pauseC3Timers();
+        window.soundEngine.playBubble();
+        if (this.dom.redeemCodeInput) {
+            this.dom.redeemCodeInput.value = "";
+        }
+        if (this.dom.redeemModal) {
+            this.dom.redeemModal.classList.add("active");
+        }
+        if (this.dom.redeemCodeInput) {
+            setTimeout(() => this.dom.redeemCodeInput.focus(), 60);
+        }
+    }
+
+    closeRedeemModal(skipResume = false) {
+        if (this.dom.redeemModal) {
+            this.dom.redeemModal.classList.remove("active");
+            window.soundEngine.playBubble();
+        }
+        if (!skipResume) {
+            this.resumeC3Timers();
+        }
+    }
+
+    // 执行神秘口令兑换并刷新全局解锁与货币视图
+    handleRedeemSubmit() {
+        const inputVal = this.dom.redeemCodeInput ? this.dom.redeemCodeInput.value : "";
+        const res = window.StorageManager && window.StorageManager.redeemCheatCode
+            ? window.StorageManager.redeemCheatCode(inputVal)
+            : { success: false, message: "兑换功能暂不可用" };
+
+        if (res && res.success) {
+            this.loadSaveData();
+            this.updateCurrencyDisplay();
+            this.updateAchievementRedDot();
+            this.renderIngredientsPanel();
+            this.updateSettingsView();
+            if (this.isMeasuringCupAvailable()) {
+                this.renderMeasuringCups();
+            }
+            window.soundEngine.playSparkle();
+            window.soundEngine.playCoin();
+            this.triggerEffect("star_shower");
+            this.closeRedeemModal(true);
+            this.showNotice({
+                title: "🎁 神秘大礼已到账！",
+                message: res.message,
+                icon: "🌻",
+                btnText: "太棒啦，开始特调 ✨"
+            });
+        } else {
+            window.soundEngine.playSoftDrop ? window.soundEngine.playSoftDrop() : window.soundEngine.playBubble();
+            this.showToast(res?.message || "兑换码无效，请检查后重试");
+        }
     }
 
     // 渲染 3 个存档位列表 (支持点击卡片直接切换、保存及清空删除)
@@ -3101,6 +3198,8 @@ class BartenderApp {
             this.dom.achievementModal,
             this.dom.shopModal,
             this.dom.shopNameModal,
+            this.dom.saveManageModal,
+            this.dom.redeemModal,
             this.dom.noticeModal,
             this.dom.c3ResultModal,
             this.dom.modalOverlay

@@ -327,6 +327,29 @@
                     </div>
                 </button>
 
+                <!-- 条状按钮 6：神秘兑换码 -->
+                <button class="settings-bar-btn" id="btnSettingRedeemCode">
+                    <div class="settings-bar-left">
+                        <span class="settings-bar-icon">
+                            <svg class="settings-svg-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="8" width="18" height="4" rx="1"></rect>
+                                <path d="M12 8v13"></path>
+                                <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"></path>
+                                <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"></path>
+                            </svg>
+                        </span>
+                        <span class="settings-bar-label">神秘兑换码</span>
+                    </div>
+                    <div class="settings-bar-right">
+                        <span class="settings-bar-sub">输入口令</span>
+                        <span class="settings-arrow">
+                            <svg class="settings-arrow-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="m9 18 6-6-6-6"></path>
+                            </svg>
+                        </span>
+                    </div>
+                </button>
+
                 <!-- 条状按钮 6：重置本关 (重新挑战本关) -->
                 <button class="settings-bar-btn" id="btnSettingResetCup">
                     <div class="settings-bar-left">
@@ -704,6 +727,33 @@
             <div class="save-slots-list" id="saveSlotsListContainer">
                 <!-- 动态渲染 3 个槽位卡片 -->
             </div>
+        </div>
+    </div>
+
+    <!-- 🎁 神秘兑换码弹窗 (Redeem Modal) -->
+    <div class="modal-overlay" id="redeemModal">
+        <div class="modal-content-box shop-name-modal-box">
+            <button class="modal-close-btn" id="btnCloseRedeemModal" aria-label="关闭">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+            <div class="shop-name-header">
+                <div class="shop-name-icon">🎁</div>
+                <div class="shop-name-title">神秘口令兑换</div>
+                <div class="shop-name-sub">输入吧台专属神秘口令领取惊喜大礼！</div>
+            </div>
+
+            <div class="shop-name-input-card">
+                <label class="shop-name-label" for="redeemCodeInput">🔑 兑换码口令：</label>
+                <input type="text" id="redeemCodeInput" class="shop-name-input" maxlength="32" placeholder="请输入兑换码..." autocomplete="off">
+                <div class="shop-name-hint">提示：请注意口令大小写与拼写准确</div>
+            </div>
+
+            <button class="btn btn-primary shop-open-btn" id="btnConfirmRedeem">
+                ✨ 立即兑换奖励
+            </button>
         </div>
     </div>
 

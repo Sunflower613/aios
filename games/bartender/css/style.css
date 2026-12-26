@@ -1301,6 +1301,8 @@ body {
 .settings-modal-box {
     width: 90%;
     max-width: 360px;
+    max-height: 88vh;
+    overflow-y: auto;
     background: #fdfaf5;
     padding: 20px 16px 18px;
     border-radius: 20px;
