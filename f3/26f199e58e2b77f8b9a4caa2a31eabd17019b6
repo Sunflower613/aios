@@ -1,0 +1,36 @@
+games/fingertip-melody/catalog.test.mjs
+  h_784d76c5d0e1d4 10-12,128-158
+games/fingertip-melody/device-library.mjs
+  h_784d76c5d0e1d4 350,353-372
+games/fingertip-melody/game.mjs
+  h_784d76c5d0e1d4 30-38,162-163,180,186-189,198,200,217,220,239-240,281-288,371-372,397-404,439-443,458-682,685-686
+games/fingertip-melody/index.html
+  h_784d76c5d0e1d4 3,30-32,38,43
+games/fingertip-melody/library-search.mjs
+  h_784d76c5d0e1d4 7-11,16-34,54-66,73-134,136,138-141,145,147-188,190,195,218-222,227,235-237,240-241,256
+games/fingertip-melody/play.html
+  h_784d76c5d0e1d4 3,36-37,41
+games/fingertip-melody/scripts/cloud-account.mjs
+  h_784d76c5d0e1d4 5-8,13-47,52-73,75-80,83,85,89-90,93,96-100,102,104,107,117
+games/fingertip-melody/scripts/qq-account.mjs
+  h_784d76c5d0e1d4 1-233
+games/fingertip-melody/scripts/qqmusic.mjs
+  h_784d76c5d0e1d4 50,53,77,80-84,86,94,99,178,183-198,200-203,205,207-210,212-226,228-238,276,278
+games/fingertip-melody/scripts/server.mjs
+  h_784d76c5d0e1d4 2,14,222-238,258-276,279,286,288-313,315,322,344-350,360-362
+games/fingertip-melody/scripts/video-source.mjs
+  h_784d76c5d0e1d4 202-280
+games/fingertip-melody/style.css
+  h_784d76c5d0e1d4 2,11,73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.8",
+  "base_commit_sha": "f326f199e58e2b77f8b9a4caa2a31eabd17019b6",
+  "prompts": {},
+  "humans": {
+    "h_784d76c5d0e1d4": {
+      "author": "Sunflower <tangjiao17@h-partners.com>"
+    }
+  }
+}
