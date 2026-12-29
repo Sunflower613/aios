@@ -1,0 +1,16 @@
+deploy/aios.Caddyfile
+  h_784d76c5d0e1d4 22
+games/fingertip-melody/scripts/qqmusic.mjs
+  h_784d76c5d0e1d4 9,104-172,176-191,193-198,206,216-220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.8",
+  "base_commit_sha": "f41e8045ac7921cfa957be637217ef4ad961b168",
+  "prompts": {},
+  "humans": {
+    "h_784d76c5d0e1d4": {
+      "author": "Sunflower <tangjiao17@h-partners.com>"
+    }
+  }
+}
