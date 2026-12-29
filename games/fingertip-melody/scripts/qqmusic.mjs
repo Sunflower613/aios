@@ -2,11 +2,11 @@
 const QQ_HEADERS = {
   'Content-Type': 'application/json',
   'Referer': 'https://y.qq.com/',
-  'Origin': 'https://y.qq.com',
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
 };
 
 const detailCache = new Map();
+const searchCache = new Map();
 
 export function validQqMid(value) {
   const mid = String(value || '').trim();
@@ -101,19 +101,101 @@ export async function batchVkeyUrls(mids) {
   return map;
 }
 
+async function batchSongDetails(mids) {
+  const unique = [...new Set(mids.filter(Boolean))];
+  if (!unique.length) return [];
+  const payload = { comm: { ct: 24, cv: 0 } };
+  unique.forEach((mid, i) => {
+    payload[`s${i}`] = {
+      module: 'music.pf_song_detail_svr',
+      method: 'get_song_detail_yqq',
+      param: { song_mid: mid, song_type: 0 }
+    };
+  });
+  const data = await musicu(payload);
+  const result = [];
+  unique.forEach((_, i) => {
+    const info = data?.[`s${i}`]?.data?.track_info;
+    if (info) result.push(normalizeQqTrack(info));
+  });
+  return result;
+}
+
+async function singerHotTracks(singerMid, num = 15) {
+  if (!singerMid) return [];
+  const data = await musicu({
+    comm: { ct: 24, cv: 0 },
+    singerSongList: {
+      method: 'GetSingerSongList',
+      module: 'musichall.song_list_server',
+      param: { order: 1, singerMid, begin: 0, num }
+    }
+  });
+  return (data?.singerSongList?.data?.songList || [])
+    .map(item => item?.songInfo)
+    .filter(Boolean)
+    .map(normalizeQqTrack);
+}
+
+async function smartboxSearchQq(keyword, limit = 20) {
+  const res = await fetch(`https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?key=${encodeURIComponent(keyword)}&format=json`, {
+    headers: { Referer: 'https://y.qq.com/', 'User-Agent': QQ_HEADERS['User-Agent'] },
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!res.ok) {
+    await res.body?.cancel();
+    return [];
+  }
+  const data = await res.json();
+  const songItems = data?.data?.song?.itemlist || [];
+  const singerMid = data?.data?.singer?.itemlist?.[0]?.mid || '';
+  const [detailedSongs, hotSongs] = await Promise.all([
+    batchSongDetails(songItems.map(item => item?.mid)).catch(() =>
+      songItems.filter(item => item?.mid).map(item => normalizeQqTrack({
+        mid: item.mid,
+        name: item.name,
+        singer: item.singer ? [{ name: item.singer }] : []
+      }))
+    ),
+    singerMid ? singerHotTracks(singerMid, 15).catch(() => []) : Promise.resolve([])
+  ]);
+  const merged = [];
+  const seen = new Set();
+  for (const track of [...detailedSongs, ...hotSongs]) {
+    if (!track?.sourceId || seen.has(track.sourceId)) continue;
+    seen.add(track.sourceId);
+    merged.push(track);
+    if (merged.length >= limit) break;
+  }
+  return merged;
+}
+
 export async function searchQq(query, limit = 20) {
   const keyword = String(query || '').trim().slice(0, 80);
   if (!keyword) return [];
-  const data = await musicu({
-    comm: { ct: '19', cv: '1859', uin: '0' },
-    req: {
-      method: 'DoSearchForQQMusicDesktop',
-      module: 'music.search.SearchCgiService',
-      param: { grp: 1, num_per_page: Math.min(30, Math.max(1, limit)), page_num: 1, query: keyword, search_type: 0 }
+  const cacheKey = `${keyword.toLocaleLowerCase()}:${limit}`;
+  const cached = searchCache.get(cacheKey);
+  if (cached && cached.until > Date.now()) return cached.results;
+
+  let tracks = [];
+  try {
+    const data = await musicu({
+      comm: { ct: '19', cv: '1859', uin: '0' },
+      req: {
+        method: 'DoSearchForQQMusicDesktop',
+        module: 'music.search.SearchCgiService',
+        param: { grp: 1, num_per_page: Math.min(30, Math.max(1, limit)), page_num: 1, query: keyword, search_type: 0 }
+      }
+    });
+    if (data?.req?.code === 0) {
+      tracks = (data?.req?.data?.body?.song?.list || []).map(normalizeQqTrack).filter(t => t.sourceId);
     }
-  });
-  const rawList = data?.req?.data?.body?.song?.list || [];
-  const tracks = rawList.map(normalizeQqTrack).filter(t => t.sourceId);
+  } catch { /* 主接口失败时自动降级到 smartbox */ }
+
+  // 云服务器 IP 遇到 2001 频率风控或空列表时，自动无缝切换 smartbox + 歌手热门歌曲兜底
+  if (!tracks.length) {
+    tracks = await smartboxSearchQq(keyword, limit);
+  }
   tracks.forEach(cacheTrack);
 
   let urls = new Map();
@@ -121,7 +203,7 @@ export async function searchQq(query, limit = 20) {
     urls = await batchVkeyUrls(tracks.map(t => t.sourceId));
   } catch { /* vkey 查询失败时降级按付费状态展示 */ }
 
-  return tracks.map(track => {
+  const results = tracks.map(track => {
     const hasAudio = urls.has(track.sourceId);
     const access = hasAudio ? 'public' : track.payPlay ? 'member' : 'unavailable';
     return {
@@ -131,6 +213,11 @@ export async function searchQq(query, limit = 20) {
       hasLyrics: true
     };
   });
+  if (results.length) {
+    searchCache.set(cacheKey, { results, until: Date.now() + 120000 });
+    if (searchCache.size > 200) searchCache.delete(searchCache.keys().next().value);
+  }
+  return results;
 }
 
 export async function qqDetails(mid) {

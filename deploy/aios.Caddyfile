@@ -19,7 +19,7 @@
 	# ---- 指尖旋律：搜索、下载、个人上传、制谱和受控媒体 ----
 	handle /api/melody/* {
 		request_body {
-			max_size 83MiB
+			max_size 155MiB
 		}
 		reverse_proxy 127.0.0.1:8765 {
 			header_up X-Real-IP {remote_host}
