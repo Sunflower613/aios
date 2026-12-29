@@ -199,3 +199,82 @@ export async function videoAudioStream(bvid) {
     contentType: 'audio/mp4'
   };
 }
+
+const VIDEO_NOISE = /(?:4K|2K|1080P|2160P|60FPS|HDR|Hi-?Res|FLAC|MV|PV|LIVE|Official|Audio|Video|Lyrics?|高音质|无损音质|无损|高清|修复版?|完整版?|官方版?|纯享版?|歌词版?|动态歌词|现场版?|音乐|单曲|伴奏)/gi;
+
+export function cleanVideoSearchQuery(title, artist = '') {
+  const raw = stripHtmlTags(title || '');
+  // 优先提取书名号 《...》 里的歌曲名，并保留可能出现的歌手名
+  const quoted = raw.match(/《([^》]{1,40})》/)?.[1]?.trim();
+  const cleaned = raw
+    .replace(/【[^】]*】/g, ' ')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/[（(][^）)]*(?:MV|4K|1080|2160|修复|无损|官方|完整|Live|纯享|高清|歌词)[^）)]*[）)]/gi, ' ')
+    .replace(VIDEO_NOISE, ' ')
+    .replace(/[《》「」『』｜|·—–_]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (quoted) {
+    const rest = cleaned.replace(quoted, '').replace(/[-/]+/g, ' ').trim();
+    const parts = rest.split(/\s+/).filter(token => token.length >= 2 && token.length <= 12);
+    return parts.length ? `${quoted} ${parts[0]}`.slice(0, 50) : quoted;
+  }
+  const fallback = cleaned || raw || artist;
+  return fallback.slice(0, 50).trim();
+}
+
+function matchScore(candidate, query, videoDuration) {
+  let score = 0;
+  const hay = `${candidate.title || ''} ${candidate.artist || ''}`.toLocaleLowerCase();
+  const tokens = query.toLocaleLowerCase().split(/[\s\-/]+/).filter(Boolean);
+  for (const token of tokens) {
+    if (hay.includes(token)) score += 30;
+  }
+  if (candidate.hasYrc) score += 25;
+  if (videoDuration > 0 && candidate.duration > 0) {
+    const diff = Math.abs(candidate.duration - videoDuration);
+    if (diff <= 5) score += 30;
+    else if (diff <= 15) score += 18;
+    else if (diff <= 30) score += 6;
+    else if (diff > 60) score -= 25;
+  }
+  return score;
+}
+
+export async function findMatchingLyrics(song, { searchNetease, neteaseLyrics, searchQqFn, qqLyricsFn }) {
+  const query = cleanVideoSearchQuery(song?.title, song?.artist);
+  if (!query) return { yrc: '', lrc: '' };
+
+  const [neRes, qqRes] = await Promise.allSettled([
+    searchNetease ? searchNetease(query, 6) : Promise.resolve([]),
+    searchQqFn ? searchQqFn(query, 6) : Promise.resolve([])
+  ]);
+
+  const candidates = [
+    ...(neRes.status === 'fulfilled' ? neRes.value : []),
+    ...(qqRes.status === 'fulfilled' ? qqRes.value : [])
+  ].filter(Boolean);
+
+  if (!candidates.length) return { yrc: '', lrc: '' };
+  candidates.sort((a, b) => matchScore(b, query, song.duration) - matchScore(a, query, song.duration));
+
+  for (const best of candidates.slice(0, 3)) {
+    try {
+      if (best.source === 'netease' && neteaseLyrics) {
+        const data = await neteaseLyrics(best.sourceId);
+        const yrc = data?.yrc?.lyric || '';
+        const lrc = data?.lrc?.lyric || '';
+        if (/\(\d+,\d+,\d+\)/.test(yrc) || /\[\d+:\d+/.test(lrc)) {
+          return { yrc, lrc, matchedTitle: best.title, matchedArtist: best.artist };
+        }
+      } else if (best.source === 'qq' && qqLyricsFn) {
+        const data = await qqLyricsFn(best.sourceId);
+        const lrc = data?.lrc || '';
+        if (/\[\d+:\d+/.test(lrc)) {
+          return { yrc: '', lrc, matchedTitle: best.title, matchedArtist: best.artist };
+        }
+      }
+    } catch { /* 尝试下一候选 */ }
+  }
+  return { yrc: '', lrc: '' };
+}

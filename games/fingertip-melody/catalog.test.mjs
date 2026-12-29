@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os';
 import { mergeResults, resourceGroup } from './catalog.mjs';
 import { accessFor, validId } from './scripts/netease.mjs';
 import { validQqMid, normalizeQqTrack, safeQqMediaUrl } from './scripts/qqmusic.mjs';
-import { validBvid, extractBvid, parseDurationText, stripHtmlTags, safeBiliMediaUrl, pickBestDashAudio } from './scripts/video-source.mjs';
+import { validBvid, extractBvid, parseDurationText, stripHtmlTags, safeBiliMediaUrl, pickBestDashAudio, cleanVideoSearchQuery, findMatchingLyrics } from './scripts/video-source.mjs';
+import { extractNeteaseCookie } from './scripts/cloud-account.mjs';
+import { hash33, qqGtk, parseQqCookieInput } from './scripts/qq-account.mjs';
 import { createServer, allowedOrigin, safeStaticPath, yrcToLrc, receiveUpload } from './scripts/server.mjs';
 
 test('local > public YRC > public LRC > membership, with recording-specific deduplication', () => {
@@ -122,4 +124,35 @@ test('QQ 音乐与视频音源解析校验拒绝非法编号与非白名单媒�
   t.after(() => new Promise(resolve => server.close(resolve)));
   const res = await fetch(`http://127.0.0.1:${server.address().port}/api/melody/search?source=unknown&q=test`);
   assert.equal(res.status, 400);
+});
+
+test('网易云与QQ音乐凭证提取、视频标题清洗与自动匹配歌词逻辑准确', async () => {
+  assert.equal(extractNeteaseCookie(['MUSIC_U=abc123; Path=/; HttpOnly', '__csrf=xyz; Path=/']), 'MUSIC_U=abc123; __csrf=xyz');
+  assert.equal(extractNeteaseCookie('MUSIC_U=token_val_123456; other=1'), 'MUSIC_U=token_val_123456; other=1');
+  assert.equal(extractNeteaseCookie('a'.repeat(48)), `MUSIC_U=${'a'.repeat(48)}`);
+  assert.equal(extractNeteaseCookie('other=123'), '');
+
+  assert.equal(hash33('abc') > 0, true);
+  assert.equal(qqGtk('skey123') > 0, true);
+  const qqParsed = parseQqCookieInput('p_uin=o0012345678; qm_keyst=Q_H_L_testkey; foo=bar');
+  assert.equal(qqParsed?.uin, '12345678');
+  assert.equal(qqParsed?.key, 'Q_H_L_testkey');
+  assert.equal(parseQqCookieInput('uin=12345'), null);
+
+  assert.equal(cleanVideoSearchQuery('【4K修复】周杰伦 - 晴天MV 2160P修复版'), '周杰伦 - 晴天');
+  assert.equal(cleanVideoSearchQuery('【Hi-Res无损音质】｜《晴天》- 周杰伦'), '晴天 周杰伦');
+
+  const matched = await findMatchingLyrics(
+    { title: '【4K修复】《晴天》- 周杰伦 MV', artist: '某UP主', duration: 270 },
+    {
+      searchNetease: async () => [
+        { source: 'netease', sourceId: '100', title: '晴天', artist: '周杰伦', duration: 269, hasYrc: true }
+      ],
+      neteaseLyrics: async () => ({ yrc: { lyric: '[0,1000](0,500,0)故(500,500,0)事' }, lrc: { lyric: '[00:00]故事' } }),
+      searchQqFn: async () => [],
+      qqLyricsFn: async () => ({ lrc: '' })
+    }
+  );
+  assert.match(matched.yrc, /\(0,500,0\)故/);
+  assert.match(matched.lrc, /故事/);
 });

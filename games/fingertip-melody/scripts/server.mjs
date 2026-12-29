@@ -1,4 +1,5 @@
 import { accountCookie, loginAction, downloadUrl, memberLyrics } from './cloud-account.mjs';
+import { qqAccountAuth, qqLoginAction } from './qq-account.mjs';
 import http from 'node:http';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -10,7 +11,7 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { details, lyrics, search, validId, remote } from './netease.mjs';
 import { searchQq, qqDetails, qqLyrics, qqAudioUrl, QQ_HEADERS } from './qqmusic.mjs';
-import { searchVideos, videoDetails, videoAudioStream } from './video-source.mjs';
+import { searchVideos, videoDetails, videoAudioStream, findMatchingLyrics } from './video-source.mjs';
 
 const gameRoot = fileURLToPath(new URL('../', import.meta.url));
 const workspace = path.resolve(gameRoot, '../..'), media = path.resolve(process.env.MELODY_MEDIA_DIR || path.join(gameRoot, 'media'));
@@ -218,6 +219,23 @@ export async function safeStaticPath(root, pathname) {
   const resolved = await realpath(file);
   return resolved.startsWith(root + path.sep) ? resolved : null;
 }
+function readJsonBody(req, limit = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', chunk => {
+      size += chunk.length;
+      if (size > limit) { reject(new Error('请求内容过大')); req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!chunks.length) { resolve({}); return; }
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+      catch { reject(new Error('请求数据格式错误')); }
+    });
+    req.on('error', reject);
+  });
+}
 export function createServer({ origins = publicOrigins, readCatalog = readLibrary, mediaRoot = media, probeAdvanced = advancedAvailable } = {}) {
   const limits = new Map(); let uploads = 0;
   return http.createServer(async (req, res) => {
@@ -237,37 +255,71 @@ export function createServer({ origins = publicOrigins, readCatalog = readLibrar
         if (++entry.count > (req.method === 'POST' ? 12 : 60)) return send(res, 429, { error: '操作太频繁，请稍后再试' });
         if (limits.size > 2000) for (const [key, value] of limits) if (value.until < now) limits.delete(key);
       }
-      const auth = url.pathname.match(/^\/api\/melody\/login\/(start|check|state|logout)$/);
-      if (auth && req.method === (['start','logout'].includes(auth[1]) ? 'POST' : 'GET')) {
-        res.setHeader('Cache-Control','no-store');
-        try { return send(res, 200, await loginAction(auth[1], owner)); }
-        catch { return send(res, 502, { error: '网易云登录服务暂不可用，请重试' }); }
+      const auth = url.pathname.match(/^\/api\/melody\/login\/(start|check|state|logout|cookie)$/);
+      if (auth && req.method === (['start', 'logout', 'cookie'].includes(auth[1]) ? 'POST' : 'GET')) {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+          const payload = auth[1] === 'cookie' ? await readJsonBody(req) : {};
+          return send(res, 200, await loginAction(auth[1], owner, payload));
+        } catch (error) {
+          return send(res, auth[1] === 'cookie' ? 400 : 502, { error: error.message || '网易云登录服务暂不可用，请重试' });
+        }
+      }
+      const qqAuthRoute = url.pathname.match(/^\/api\/melody\/qq-login\/(start|check|state|logout|cookie)$/);
+      if (qqAuthRoute && req.method === (['start', 'logout', 'cookie'].includes(qqAuthRoute[1]) ? 'POST' : 'GET')) {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+          const payload = qqAuthRoute[1] === 'cookie' ? await readJsonBody(req) : {};
+          return send(res, 200, await qqLoginAction(qqAuthRoute[1], owner, payload));
+        } catch (error) {
+          return send(res, qqAuthRoute[1] === 'cookie' ? 400 : 502, { error: error.message || 'QQ 音乐登录服务暂不可用，请重试' });
+        }
       }
       const cookie = accountCookie(owner);
+      const qqAuth = qqAccountAuth(owner);
       if (url.pathname === '/api/melody/capabilities' && req.method === 'GET') {
         return send(res, 200, { whisperx: await probeAdvanced() });
       }
       if (url.pathname === '/api/melody/health') return send(res, 200, { ok: true, service: 'fingertip-melody', scope: origins.length ? 'server' : 'development' });
       if (url.pathname === '/api/melody/search' && req.method === 'GET') {
         const q = url.searchParams.get('q') || '';
-        const source = url.searchParams.get('source') || 'netease';
+        const source = url.searchParams.get('source') || 'music';
         if (q.length > 80) return send(res, 400, { error: '搜索词过长' });
-        if (!['netease', 'qq', 'video'].includes(source)) return send(res, 400, { error: '未知音源类型' });
+        if (!['music', 'netease', 'qq', 'video'].includes(source)) return send(res, 400, { error: '未知音源类型' });
+        const queryNetease = async (limit = 20) => {
+          const list = await search(q, limit);
+          if (cookie) {
+            for (const song of list.filter(s => ['member', 'purchase'].includes(s.access))) {
+              if (await downloadUrl(song.sourceId, cookie).catch(() => null)) song.access = 'authorized';
+            }
+          }
+          return list;
+        };
+        if (source === 'music') {
+          const [ne, qq] = await Promise.allSettled([queryNetease(20), searchQq(q, 20, qqAuth)]);
+          const neSongs = ne.status === 'fulfilled' ? ne.value : [];
+          const qqSongs = qq.status === 'fulfilled' ? qq.value : [];
+          if (!neSongs.length && !qqSongs.length && ne.status === 'rejected' && qq.status === 'rejected') {
+            throw new Error('网络曲库搜索暂时不可用');
+          }
+          // 交错合并网易云与 QQ 音乐搜索结果，让两平台曲目自然混排
+          const merged = [];
+          const maxLen = Math.max(neSongs.length, qqSongs.length);
+          for (let i = 0; i < maxLen; i++) {
+            if (i < neSongs.length) merged.push(neSongs[i]);
+            if (i < qqSongs.length) merged.push(qqSongs[i]);
+          }
+          return send(res, 200, { songs: merged, provider: 'music' });
+        }
         if (source === 'qq') {
-          const songs = await searchQq(q);
+          const songs = await searchQq(q, 20, qqAuth);
           return send(res, 200, { songs, provider: 'qq' });
         }
         if (source === 'video') {
           const songs = await searchVideos(q);
           return send(res, 200, { songs, provider: 'video' });
         }
-        const songs = await search(q);
-        if (cookie) {
-          for (const song of songs.filter(s => ['member','purchase'].includes(s.access))) {
-            if (await downloadUrl(song.sourceId, cookie).catch(() => null)) song.access = 'authorized';
-          }
-        }
-        return send(res, 200, { songs, provider: 'netease' });
+        return send(res, 200, { songs: await queryNetease(30), provider: 'netease' });
       }
       if (url.pathname === '/api/melody/jobs' && req.method === 'GET') return send(res, 200, { jobs: [...jobs.values()].filter(j => j.owner === owner).map(({ owner, ...job }) => job) });
       if (url.pathname === '/api/melody/library' && req.method === 'GET') return send(res, 200, { songs: (await withCovers(visibleSongs(await readCatalog(), owner))).map(clientSong) });
@@ -289,7 +341,13 @@ export function createServer({ origins = publicOrigins, readCatalog = readLibrar
         }
         if (source === 'bilibili' || source === 'video') {
           const { song } = await videoDetails(url.searchParams.get('id'));
-          return send(res, 200, { song, yrc: '', lrc: '' });
+          const matched = await findMatchingLyrics(song, {
+            searchNetease: search,
+            neteaseLyrics: id => cookie ? memberLyrics(id, cookie).catch(() => lyrics(id)) : lyrics(id),
+            searchQqFn: (q, lim) => searchQq(q, lim, qqAuth),
+            qqLyricsFn: qqLyrics
+          }).catch(() => ({ yrc: '', lrc: '' }));
+          return send(res, 200, { song, yrc: matched.yrc || '', lrc: matched.lrc || '' });
         }
         const id = validId(url.searchParams.get('id'));
         const [song, data] = await Promise.all([details(id), cookie ? memberLyrics(id, cookie).catch(() => lyrics(id)) : lyrics(id)]);
@@ -299,9 +357,9 @@ export function createServer({ origins = publicOrigins, readCatalog = readLibrar
         const source = url.searchParams.get('source') || 'netease';
         let upstream, contentType = 'audio/mpeg';
         if (source === 'qq') {
-          const mediaUrl = await qqAudioUrl(url.searchParams.get('id'));
-          if (!mediaUrl) return send(res, 404, { error: '该 QQ 音乐曲目暂不提供免费可下载音频' });
-          upstream = await fetch(mediaUrl, { headers: { Referer: 'https://y.qq.com/', 'User-Agent': QQ_HEADERS['User-Agent'] }, signal: AbortSignal.timeout(30000) });
+          const mediaUrl = await qqAudioUrl(url.searchParams.get('id'), qqAuth);
+          if (!mediaUrl) return send(res, 404, { error: qqAuth ? '当前 QQ 音乐账号未获得此曲目下载权限' : '该 QQ 音乐曲目暂不提供免费可下载音频，可登录后重试' });
+          upstream = await fetch(mediaUrl, { headers: { Referer: 'https://y.qq.com/', 'User-Agent': QQ_HEADERS['User-Agent'], ...(qqAuth?.cookie ? { Cookie: qqAuth.cookie } : {}) }, signal: AbortSignal.timeout(30000) });
           if (!upstream.ok) { await upstream.body?.cancel(); return send(res, 404, { error: 'QQ 音乐音频拉取失败' }); }
           const upstreamType = upstream.headers.get('content-type') || '';
           contentType = upstreamType.startsWith('audio/') ? upstreamType : 'audio/mp4';

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#e5dcff"><title>指尖旋律</title><link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./style.css?v=22"></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#e5dcff"><title>指尖旋律</title><link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./style.css?v=26"></head>
 <body data-mood="sunshine">
   <svg class="icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
     <symbol id="i-download" viewBox="0 0 32 32"><path d="M16 4v16m-7-7 7 7 7-7M5 23v5h22v-5"/></symbol>
@@ -33,9 +33,10 @@
               </section>
             </div>
           </div>
-          <div class="progress"><div id="progress-fill"></div></div><div class="time-row"><span id="elapsed">0:00</span><span id="transport-status"></span><span id="total">0:00</span></div><div id="lyric-line" class="lyric-line"></div>
+          <div id="progress-bar" class="progress"><div id="progress-fill"></div><span id="progress-thumb" class="progress-thumb" aria-hidden="true"></span></div><div class="time-row"><span id="elapsed">0:00</span><div id="lyric-line" class="lyric-line"></div><span id="total">0:00</span></div><div id="listen-controls" class="listen-controls" hidden><button id="listen-loop" class="listen-icon-btn" type="button" aria-label="单曲循环" title="单曲循环"></button><button id="listen-prev" class="listen-icon-btn" type="button" aria-label="上一首" title="上一首"><svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 7v18M24 8 12 16l12 8Z"/></svg></button><button id="listen-toggle" class="listen-icon-btn listen-main-btn" type="button" aria-label="播放" title="播放"><svg class="icon"><use href="#i-play"/></svg></button><button id="listen-next" class="listen-icon-btn" type="button" aria-label="下一首" title="下一首"><svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M24 7v18M8 8l12 8-12 8Z"/></svg></button><button id="listen-queue" class="listen-icon-btn" type="button" aria-label="播放列表" title="播放列表"><svg class="icon"><use href="#i-list"/></svg></button></div><div id="transport-status" class="transport-status"></div>
+          <dialog id="listen-queue-dialog" class="member-login listen-queue-dialog"><form method="dialog"><header class="member-heading"><h2>播放列表</h2><button class="modal-close" aria-label="关闭"><svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><path d="m9 9 14 14M23 9 9 23"/></svg></button></header><div id="listen-queue-list" class="listen-queue-list"></div></form></dialog>
         </div>
       </div>
     </section>
-  </main><script src="./boot-guard.js"></script><script type="module" src="./game.mjs?v=24"></script>
+  </main><script src="./boot-guard.js"></script><script type="module" src="./game.mjs?v=27"></script>
 </body></html>

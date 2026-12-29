@@ -347,10 +347,27 @@ export async function importSong(audio, lyric, metadata = {}, progress = () => {
 export async function downloadSong(song, progress) {
   const source = song.source || 'netease';
   const query = `source=${encodeURIComponent(source)}&id=${encodeURIComponent(song.sourceId)}`;
-  progress(source === 'bilibili' ? '正在提取视频音轨…' : '正在获取音频与歌词…');
+  progress(source === 'bilibili' ? '正在提取视频音轨并匹配歌词…' : '正在获取音频与歌词…');
   const data = await catalogApi(`resource?${query}`);
   const audio = await catalogBlob(`audio?${query}`);
-  const text = data.yrc || data.lrc || '';
-  const lyricFile = text ? new File([text], data.yrc ? 'song.yrc' : 'song.lrc') : null;
-  return importSong(audio, lyricFile, { ...song, ...data.song }, progress);
+  const yrc = data.yrc || '';
+  const lrc = data.lrc || '';
+  const mergedMeta = { ...song, ...data.song };
+  if (source === 'bilibili') {
+    // 视频可能含片头片尾，自动匹配的 YRC/LRC 若时间戳超出视频长度或校验失败，平滑降级到 LRC 或纯音频
+    if (yrc) {
+      try {
+        return await importSong(audio, new File([yrc], 'song.yrc'), mergedMeta, progress);
+      } catch { /* YRC 与视频时长不完全吻合时降级 LRC */ }
+    }
+    if (lrc) {
+      try {
+        return await importSong(audio, new File([lrc], 'song.lrc'), mergedMeta, progress);
+      } catch { /* 自动制谱失败时保留已下载的视频音频 */ }
+    }
+    return importSong(audio, null, mergedMeta, progress);
+  }
+  const text = yrc || lrc;
+  const lyricFile = text ? new File([text], yrc ? 'song.yrc' : 'song.lrc') : null;
+  return importSong(audio, lyricFile, mergedMeta, progress);
 }

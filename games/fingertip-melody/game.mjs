@@ -27,6 +27,15 @@ const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}
 const menuAudio = new MenuAudio();
 let menuPreference = true;
 let start = 0, end = 0, offset = 0, generation = 0, frame = 0, countdownUntil = 0, lastLine = -1, action;
+let draggingProgress = false, progressWasPlaying = false;
+const LISTEN_LOOP_MODES = ['single', 'sequence', 'shuffle'];
+let listenLoop = (() => {
+  try {
+    const saved = localStorage.getItem('melody-listen-loop');
+    return LISTEN_LOOP_MODES.includes(saved) ? saved : 'single';
+  } catch { return 'single'; }
+})();
+let listenPlaylist = null;
 const elements = new Map(), beatElements = new Map();
 const fmt = seconds => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, '0')}`;
 const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -150,7 +159,8 @@ async function loadLibrary(nextLibrary) {
 function setState(value) {
   state = value; $('board').dataset.state = value; if ($('menu-sound')) $('menu-sound').hidden = value !== 'library';
   if (value === 'library') { updateCardScores(); loadLibrary(); }
-  if (['ready', 'result'].includes(value)) { $('pause').disabled = false; $('pause').innerHTML = icon('settings'); $('pause').setAttribute('aria-label', '设置'); $('pause').title = '设置'; }
+  if (['ready', 'result', 'listen-paused'].includes(value)) { $('pause').disabled = false; $('pause').innerHTML = icon('settings'); $('pause').setAttribute('aria-label', '设置'); $('pause').title = '设置'; }
+  renderListenToggle();
 }
 function overlay(label, title, copy, button, callback) {
   delete $('overlay-label').dataset.grade;
@@ -167,12 +177,16 @@ if ($('overlay-action')) $('overlay-action').onclick = () => action?.();
 function clearNotes() { for (const map of [elements, beatElements]) { map.forEach(el => el.remove()); map.clear(); } }
 function stop() { generation++; transport?.pause(); cancelAnimationFrame(frame); $('pause').disabled = true; }
 
-async function selectSong(song) {
+async function selectSong(song, { autoStartListen = false } = {}) {
   if (!$('play-screen')) { sessionStorage.setItem('melody-selected', JSON.stringify(song)); location.assign('./play.html?song=' + encodeURIComponent(songKey(song))); return; }
   stop(); const token = generation;
   menuAudio.stop(); updateMenuButton();
   if (!song.chart) mode = pendingMode = 'listen';
   partialChart = false; selected = song; applyCover($('overlay'), song); setState('loading'); round = null;
+  try {
+    const targetUrl = './play.html?song=' + encodeURIComponent(songKey(song));
+    if (location.pathname.endsWith('play.html')) history.replaceState(null, '', targetUrl);
+  } catch { /* 忽略地址栏更新失败 */ }
   $('playing-title').textContent = song.title;
   document.body.dataset.mood = song.mood;
   if ($('library')) $('library').hidden = true; $('play-screen').hidden = false;
@@ -181,8 +195,9 @@ async function selectSong(song) {
   $('offset').disabled = mode === 'rhythm';
   clearNotes(); $('score').textContent = '000000'; $('combo').textContent = '0'; $('metric').textContent = '—';
   $('feedback').textContent = ''; $('lyric-line').textContent = ''; $('progress-fill').style.width = '0%';
+  if ($('progress-thumb')) $('progress-thumb').style.left = '0%';
   overlay('LOADING', '准备音乐…', '正在读取音频与逐字谱面。');
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (!autoStartListen) window.scrollTo({ top: 0, behavior: 'instant' });
   try {
     const [data, bytes] = await Promise.all([song.chart ? request(song.chart).then(r => r.json()) : Promise.resolve({ version: 2, lines: [], words: [], beats: [], method: 'audio-only' }), request(song.audio).then(r => r.arrayBuffer())]);
     if (generation !== token) return;
@@ -199,9 +214,10 @@ async function selectSong(song) {
     transport.onError = () => { pause(); overlay('TRY AGAIN', '音乐暂时停住了', '点一下继续演奏。', '继续', begin); };
     $('timing-note').textContent = `${!song.chart ? '仅有音频，可用欣赏模式听歌' : data.method === 'provider-character-timestamps' ? '原生逐字谱面' : data.method === 'lite-zipformer-ctc' ? '轻量逐字谱面' : '音频逐字对齐'}${data.bpm ? ` · ${Math.round(data.bpm)} BPM` : ''}${data.review?.required ? ' · 部分字需听校' : ''}`;
     prepare();
+    if (autoStartListen && mode === 'listen') await startListenDirectly();
   } catch (error) {
     if (generation !== token) return;
-    setState('error'); overlay('TRY AGAIN', '音乐还没准备好', error.message, '重新加载', () => selectSong(song));
+    setState('error'); overlay('TRY AGAIN', '音乐还没准备好', error.message, '重新加载', () => selectSong(song, { autoStartListen }));
   }
 }
 
@@ -220,6 +236,8 @@ function prepare() {
   transport.seek(start);
   if (mode === 'chart') { resultOverlay = null; recording = []; round = new Round([]); }
   $('elapsed').textContent = '0:00'; $('total').textContent = fmt(end - start); $('progress-fill').style.width = '0%';
+  if ($('progress-thumb')) $('progress-thumb').style.left = '0%';
+  updateProgressSeekable();
   $('transport-status').textContent = modeName(); $('lyric-line').textContent = '一个字，一次点击。';
   updateScore(); draw(start);
   overlay(mode === 'listen' ? '♪' : bestRating(), mode === 'listen' ? '放松听完整首' : readBest().toLocaleString(), `${modeName()} · ${notes.length ? `${notes.length} 个字` : '纯音频'}\n${mode === 'listen' ? '歌词字块会自动弹奏，点击不会触发判定。' : mode === 'score' ? '跟着原曲节奏点击，失误不会结束。' : '点击最下面的歌词，音乐才会往前走。'}`, '开始', begin);
@@ -260,9 +278,14 @@ function tick(now) {
     draw(time); updateLyrics(time);
     const beat = (alignment.beats || []).findLast(b => b <= time) ?? -10;
     document.body.style.setProperty('--pulse', String(Math.max(0, 1 - (time - beat) * 5)));
-    const elapsed = Math.max(0, Math.min(end - start, transport.time - start));
-    $('elapsed').textContent = fmt(elapsed); $('progress-fill').style.width = `${elapsed / (end - start) * 100}%`;
-    $('transport-status').textContent = mode === 'rhythm' ? (transport.playing ? `${round.rate.toFixed(2)}×` : '点下一个字，继续音乐') : mode === 'listen' ? '欣赏中 · 原曲速度' : '原曲速度 · 1.00×';
+    if (!draggingProgress) {
+      const elapsed = Math.max(0, Math.min(end - start, transport.time - start));
+      const pct = `${end > start ? (elapsed / (end - start) * 100) : 0}%`;
+      $('elapsed').textContent = fmt(elapsed);
+      $('progress-fill').style.width = pct;
+      if ($('progress-thumb')) $('progress-thumb').style.left = pct;
+    }
+    $('transport-status').textContent = mode === 'rhythm' ? (transport.playing ? `${round.rate.toFixed(2)}×` : '点下一个字，继续音乐') : mode === 'listen' ? `欣赏中 · ${listenLoopMeta().label}` : '原曲速度 · 1.00×';
     if (transport.time >= end - .001) { finish(); return; }
   } else return;
   frame = requestAnimationFrame(tick);
@@ -345,8 +368,8 @@ function updateLyrics(time) {
   if (index !== lastLine) { lastLine = index; $('lyric-line').textContent = index >= 0 ? alignment.lines[index].text : '听，节奏正在靠近。'; }
 }
 function pause() {
-  if (!['playing', 'countdown', 'starting', 'ready', 'result'].includes(state)) return;
-  settingsOrigin = state;
+  if (!['playing', 'countdown', 'starting', 'ready', 'result', 'listen-paused'].includes(state)) return;
+  settingsOrigin = state === 'listen-paused' ? 'playing' : state;
   pausedAt = transport ? transport.time : 0;
   stop(); setState('paused'); $('pause').disabled = false; $('pause').innerHTML = icon('play'); $('pause').setAttribute('aria-label', '继续游戏'); $('pause').title = '继续游戏';
   overlay('', '', '', '');
@@ -371,6 +394,14 @@ async function finish({ early = false } = {}) {
   }
   if (mode === 'score') round.expire(early ? Math.max(0, pausedAt - offset) : end + 1);
   if (mode === 'listen' && !early) {
+    if (listenLoop === 'single') {
+      cancelAnimationFrame(frame);
+      seekListenTo(start, true);
+      frame = requestAnimationFrame(tick);
+      return;
+    }
+    const switched = await switchListenSong(1, { fromAutoEnd: true });
+    if (switched) return;
     for (const note of round.notes) if (note.status === 'pending') round.accept(note);
     if (!round.notes.length) round.score = 100000;
   }
@@ -405,7 +436,11 @@ document.addEventListener('keydown', event => {
   if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target.matches('input,select,textarea')) return;
   const lane = ['KeyD', 'KeyF', 'KeyJ', 'KeyK'].indexOf(event.code);
   if (lane >= 0 && state === 'playing') { event.preventDefault(); hit(lane); }
-  if (['Space', 'Escape'].includes(event.code) && ['playing', 'countdown', 'paused', 'ready', 'result'].includes(state)) { event.preventDefault(); state === 'paused' ? resume() : pause(); }
+  if (['Space', 'Escape'].includes(event.code) && ['playing', 'countdown', 'paused', 'ready', 'result', 'listen-paused'].includes(state)) {
+    event.preventDefault();
+    if (event.code === 'Space' && mode === 'listen' && ['playing', 'listen-paused'].includes(state)) toggleListenPlayback();
+    else state === 'paused' ? resume() : pause();
+  }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 window.addEventListener('blur', pause);
@@ -420,9 +455,235 @@ function applyPendingMode() {
   $('mode')?.querySelectorAll('button').forEach(button => { button.classList.toggle('active', button.dataset.value === mode); button.setAttribute('aria-pressed', String(button.dataset.value === mode)); });
   updateModeCopy();
 }
+function listenLoopMeta() {
+  if (listenLoop === 'single') {
+    return {
+      label: '单曲循环',
+      svg: '<svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 13a8 8 0 0 1 8-7h10m-4-3 4 3-4 3M25 19a8 8 0 0 1-8 7H7m4 3-4-3 4-3"/><path d="M16 12v8m-2-6 2-2"/></svg>'
+    };
+  }
+  if (listenLoop === 'shuffle') {
+    return {
+      label: '随机播放',
+      svg: '<svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 10h4c4 0 6 12 11 12h7m-4-3 4 3-4 3M5 22h4c4 0 6-12 11-12h7m-4-3 4 3-4 3"/></svg>'
+    };
+  }
+  return {
+    label: '顺序播放',
+    svg: '<svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 13a8 8 0 0 1 8-7h10m-4-3 4 3-4 3M25 19a8 8 0 0 1-8 7H7m4 3-4-3 4-3"/></svg>'
+  };
+}
+function renderListenToggle() {
+  const toggleBtn = $('listen-toggle');
+  if (!toggleBtn) return;
+  const playing = state === 'playing';
+  toggleBtn.innerHTML = icon(playing ? 'pause' : 'play');
+  toggleBtn.setAttribute('aria-label', playing ? '暂停欣赏' : '开始或继续欣赏');
+  toggleBtn.title = playing ? '暂停' : '播放';
+}
+function renderListenControls() {
+  const bar = $('listen-controls');
+  if (!bar) return;
+  bar.hidden = mode !== 'listen';
+  const loopBtn = $('listen-loop');
+  if (loopBtn) {
+    const meta = listenLoopMeta();
+    loopBtn.innerHTML = meta.svg;
+    loopBtn.title = `${meta.label}（点击切换）`;
+    loopBtn.setAttribute('aria-label', `当前：${meta.label}，点击切换`);
+  }
+  renderListenToggle();
+}
+function toggleListenPlayback() {
+  if (mode !== 'listen' || !transport) return;
+  if (state === 'playing') {
+    pausedAt = transport.time;
+    stop();
+    setState('listen-paused');
+    $('transport-status').textContent = `已暂停 · ${listenLoopMeta().label}`;
+    return;
+  }
+  if (state === 'listen-paused' || state === 'ready') {
+    startListenDirectly();
+    return;
+  }
+  if (state === 'paused') {
+    resume();
+  }
+}
+async function openListenQueueDialog() {
+  const dialog = $('listen-queue-dialog');
+  const listEl = $('listen-queue-list');
+  if (!dialog || !listEl) return;
+  listEl.innerHTML = '<p class="queue-empty">正在加载曲库…</p>';
+  dialog.showModal();
+  const list = await getListenPlaylist();
+  if (!list.length) {
+    listEl.innerHTML = '<p class="queue-empty">暂无可播放歌曲</p>';
+    return;
+  }
+  const currentKey = selected ? songKey(selected) : '';
+  listEl.innerHTML = list.map((song, index) => {
+    const active = songKey(song) === currentKey;
+    return `<button type="button" class="queue-item${active ? ' active' : ''}" data-queue-index="${index}"><span><strong>${escape(song.title)}</strong><small>${escape(song.artist || '')}</small></span>${active ? '<em>播放中</em>' : ''}</button>`;
+  }).join('');
+  listEl.querySelectorAll('button[data-queue-index]').forEach(btn => {
+    btn.onclick = async () => {
+      const target = list[Number(btn.dataset.queueIndex)];
+      dialog.close();
+      if (!target) return;
+      if (selected && songKey(target) === songKey(selected)) {
+        if (state !== 'playing') startListenDirectly();
+        return;
+      }
+      await selectSong(target, { autoStartListen: true });
+    };
+  });
+}
+async function getListenPlaylist() {
+  if (Array.isArray(listenPlaylist) && listenPlaylist.length) return listenPlaylist;
+  let remoteSongs = [];
+  try { remoteSongs = (await catalogApi('library')).songs || []; }
+  catch { try { remoteSongs = await (await request('./media/library.json')).json(); } catch { remoteSongs = []; } }
+  const cached = await deviceSongs().catch(() => []);
+  const hidden = await hiddenSongs().catch(() => new Set());
+  const cachedKeys = new Set(cached.map(songKey));
+  listenPlaylist = [...cached, ...remoteSongs.filter(song => !cachedKeys.has(songKey(song)))]
+    .filter(song => song.available !== false && Boolean(song.audio) && !hidden.has(songKey(song)));
+  return listenPlaylist;
+}
+async function startListenDirectly() {
+  const token = ++generation;
+  try {
+    setState('playing');
+    $('overlay').hidden = true;
+    $('pause').disabled = false;
+    $('pause').innerHTML = icon('pause');
+    $('pause').setAttribute('aria-label', '暂停');
+    $('pause').title = '暂停';
+    transport.play(end, 1);
+    frame = requestAnimationFrame(tick);
+  } catch {
+    if (token !== generation) return;
+    setState('ready');
+  }
+}
+async function switchListenSong(step = 1, { fromAutoEnd = false } = {}) {
+  if (mode !== 'listen' || !selected) return false;
+  const list = await getListenPlaylist();
+  if (!list.length) return false;
+  if (list.length === 1) {
+    if (fromAutoEnd) { seekListenTo(start, true); return true; }
+    seekListenTo(start, state === 'playing');
+    return true;
+  }
+  const currentKey = songKey(selected);
+  const index = list.findIndex(item => songKey(item) === currentKey);
+  let target;
+  if (listenLoop === 'shuffle') {
+    const others = list.filter(item => songKey(item) !== currentKey);
+    target = others[Math.floor(Math.random() * others.length)] || list[0];
+  } else {
+    const baseIndex = index >= 0 ? index : 0;
+    target = list[(baseIndex + step + list.length) % list.length];
+  }
+  if (!target) return false;
+  const autoStart = fromAutoEnd || state === 'playing' || state === 'listen-paused';
+  await selectSong(target, { autoStartListen: autoStart });
+  return true;
+}
+if ($('listen-loop')) {
+  $('listen-loop').onclick = () => {
+    const idx = LISTEN_LOOP_MODES.indexOf(listenLoop);
+    listenLoop = LISTEN_LOOP_MODES[(idx + 1) % LISTEN_LOOP_MODES.length];
+    try { localStorage.setItem('melody-listen-loop', listenLoop); } catch {}
+    renderListenControls();
+    if (mode === 'listen') {
+      $('transport-status').textContent = `${state === 'playing' ? '欣赏中' : '已暂停'} · ${listenLoopMeta().label}`;
+    }
+  };
+}
+if ($('listen-prev')) $('listen-prev').onclick = () => { switchListenSong(-1); };
+if ($('listen-toggle')) $('listen-toggle').onclick = () => { toggleListenPlayback(); };
+if ($('listen-next')) $('listen-next').onclick = () => { switchListenSong(1); };
+if ($('listen-queue')) $('listen-queue').onclick = () => { openListenQueueDialog(); };
+
+function updateProgressSeekable() {
+  const bar = $('progress-bar');
+  if (!bar) return;
+  const seekable = mode === 'listen';
+  bar.classList.toggle('seekable', seekable);
+  if (seekable) {
+    bar.setAttribute('role', 'slider');
+    bar.setAttribute('aria-label', '拖动调整欣赏播放进度');
+  } else {
+    bar.removeAttribute('role');
+    bar.removeAttribute('aria-label');
+  }
+  renderListenControls();
+}
+function seekListenTo(targetTime, resumePlaying = false) {
+  if (mode !== 'listen' || !transport || !round) return;
+  const clamped = Math.max(start, Math.min(Math.max(start, end - 0.05), targetTime));
+  transport.seek(clamped);
+  pausedAt = clamped;
+  round.perfect = 0; round.good = 0; round.misses = 0; round.wrong = 0;
+  round.combo = 0; round.maxCombo = 0; round.score = 0;
+  for (const note of round.notes) {
+    if (note.time <= clamped) {
+      note.status = 'perfect';
+      round.perfect++;
+      round.combo++;
+      round.maxCombo = Math.max(round.maxCombo, round.combo);
+      round.score += 100 + Math.min(50, Math.floor(round.combo / 10) * 5);
+    } else {
+      note.status = 'pending';
+    }
+  }
+  const pct = `${end > start ? ((clamped - start) / (end - start) * 100) : 0}%`;
+  $('elapsed').textContent = fmt(clamped - start);
+  $('progress-fill').style.width = pct;
+  if ($('progress-thumb')) $('progress-thumb').style.left = pct;
+  lastLine = -1;
+  updateScore();
+  draw(clamped);
+  updateLyrics(clamped);
+  if (resumePlaying && state === 'playing') transport.play(end, 1);
+}
+function progressTimeFromEvent(event) {
+  const rect = $('progress-bar').getBoundingClientRect();
+  const ratio = rect.width > 0 ? Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) : 0;
+  return start + ratio * Math.max(0, end - start);
+}
+if ($('progress-bar')) {
+  const bar = $('progress-bar');
+  bar.addEventListener('pointerdown', event => {
+    if (mode !== 'listen' || !transport || !['playing', 'paused', 'ready', 'listen-paused'].includes(state)) return;
+    event.preventDefault();
+    draggingProgress = true;
+    progressWasPlaying = state === 'playing';
+    bar.classList.add('dragging');
+    bar.setPointerCapture?.(event.pointerId);
+    seekListenTo(progressTimeFromEvent(event), false);
+  });
+  bar.addEventListener('pointermove', event => {
+    if (!draggingProgress) return;
+    event.preventDefault();
+    seekListenTo(progressTimeFromEvent(event), false);
+  });
+  const endDrag = event => {
+    if (!draggingProgress) return;
+    draggingProgress = false;
+    bar.classList.remove('dragging');
+    seekListenTo(progressTimeFromEvent(event), progressWasPlaying);
+  };
+  bar.addEventListener('pointerup', endDrag);
+  bar.addEventListener('pointercancel', endDrag);
+}
 function updateModeCopy() {
   $('mode-title').textContent = mode === 'score' ? '跟上音乐，\n打出高分。' : mode === 'rhythm' ? '你的速度，\n你的旋律。' : '只管听，\n让旋律流动。';
-  $('mode-help').textContent = mode === 'score' ? '下沿抵达判定线时点击，失误不会结束。' : mode === 'rhythm' ? '依次点击歌词，音乐跟着你的速度走。' : '音块自动触发，判定线附近的点击不会影响播放。';
+  $('mode-help').textContent = mode === 'score' ? '下沿抵达判定线时点击，失误不会结束。' : mode === 'rhythm' ? '依次点击歌词，音乐跟着你的速度走。' : '音块自动触发，可随时点击或拖动下方进度条跳转。';
+  updateProgressSeekable();
 }
 function resume() {
   if (pendingMode !== mode) { applyPendingMode(); prepare(); return; }

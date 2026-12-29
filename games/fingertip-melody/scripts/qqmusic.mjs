@@ -47,10 +47,10 @@ function cacheTrack(track) {
   if (detailCache.size > 500) detailCache.delete(detailCache.keys().next().value);
 }
 
-async function musicu(payload) {
+async function musicu(payload, extraHeaders = {}) {
   const res = await fetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
     method: 'POST',
-    headers: QQ_HEADERS,
+    headers: { ...QQ_HEADERS, ...extraHeaders },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(15000)
   });
@@ -74,11 +74,16 @@ export function safeQqMediaUrl(sip, purl) {
   }
 }
 
-export async function batchVkeyUrls(mids) {
+export async function batchVkeyUrls(mids, auth = null) {
   const map = new Map();
   if (!mids.length) return map;
+  const uin = auth?.uin ? String(auth.uin) : '0';
+  const comm = auth?.key
+    ? { uin, format: 'json', ct: 24, cv: 0, authst: auth.key, tmeLoginType: 2 }
+    : { uin: '0', format: 'json', ct: 24, cv: 0 };
+  const extraHeaders = auth?.cookie ? { Cookie: auth.cookie } : {};
   const data = await musicu({
-    comm: { uin: '0', format: 'json', ct: 24, cv: 0 },
+    comm,
     req_0: {
       module: 'vkey.GetVkeyServer',
       method: 'CgiGetVkey',
@@ -86,12 +91,12 @@ export async function batchVkeyUrls(mids) {
         guid: '2796982635',
         songmid: mids,
         songtype: mids.map(() => 0),
-        uin: '0',
+        uin,
         loginflag: 1,
         platform: '20'
       }
     }
-  });
+  }, extraHeaders);
   const resp = data?.req_0?.data;
   const sip = resp?.sip || [];
   for (const item of resp?.midurlinfo || []) {
@@ -170,52 +175,67 @@ async function smartboxSearchQq(keyword, limit = 20) {
   return merged;
 }
 
-export async function searchQq(query, limit = 20) {
+export async function searchQq(query, limit = 20, auth = null) {
   const keyword = String(query || '').trim().slice(0, 80);
   if (!keyword) return [];
   const cacheKey = `${keyword.toLocaleLowerCase()}:${limit}`;
   const cached = searchCache.get(cacheKey);
-  if (cached && cached.until > Date.now()) return cached.results;
-
-  let tracks = [];
-  try {
-    const data = await musicu({
-      comm: { ct: '19', cv: '1859', uin: '0' },
-      req: {
-        method: 'DoSearchForQQMusicDesktop',
-        module: 'music.search.SearchCgiService',
-        param: { grp: 1, num_per_page: Math.min(30, Math.max(1, limit)), page_num: 1, query: keyword, search_type: 0 }
+  let results;
+  if (cached && cached.until > Date.now()) {
+    results = cached.results.map(item => ({ ...item }));
+  } else {
+    let tracks = [];
+    try {
+      const data = await musicu({
+        comm: { ct: '19', cv: '1859', uin: '0' },
+        req: {
+          method: 'DoSearchForQQMusicDesktop',
+          module: 'music.search.SearchCgiService',
+          param: { grp: 1, num_per_page: Math.min(30, Math.max(1, limit)), page_num: 1, query: keyword, search_type: 0 }
+        }
+      });
+      if (data?.req?.code === 0) {
+        tracks = (data?.req?.data?.body?.song?.list || []).map(normalizeQqTrack).filter(t => t.sourceId);
       }
-    });
-    if (data?.req?.code === 0) {
-      tracks = (data?.req?.data?.body?.song?.list || []).map(normalizeQqTrack).filter(t => t.sourceId);
+    } catch { /* 主接口失败时自动降级到 smartbox */ }
+
+    if (!tracks.length) {
+      tracks = await smartboxSearchQq(keyword, limit);
     }
-  } catch { /* 主接口失败时自动降级到 smartbox */ }
+    tracks.forEach(cacheTrack);
 
-  // 云服务器 IP 遇到 2001 频率风控或空列表时，自动无缝切换 smartbox + 歌手热门歌曲兜底
-  if (!tracks.length) {
-    tracks = await smartboxSearchQq(keyword, limit);
+    let urls = new Map();
+    try {
+      urls = await batchVkeyUrls(tracks.map(t => t.sourceId));
+    } catch { /* vkey 查询失败时降级按付费状态展示 */ }
+
+    results = tracks.map(track => {
+      const hasAudio = urls.has(track.sourceId);
+      const access = hasAudio ? 'public' : track.payPlay ? 'member' : 'unavailable';
+      return {
+        ...track,
+        access,
+        hasYrc: false,
+        hasLyrics: true
+      };
+    });
+    if (results.length) {
+      searchCache.set(cacheKey, { results: results.map(item => ({ ...item })), until: Date.now() + 120000 });
+      if (searchCache.size > 200) searchCache.delete(searchCache.keys().next().value);
+    }
   }
-  tracks.forEach(cacheTrack);
 
-  let urls = new Map();
-  try {
-    urls = await batchVkeyUrls(tracks.map(t => t.sourceId));
-  } catch { /* vkey 查询失败时降级按付费状态展示 */ }
-
-  const results = tracks.map(track => {
-    const hasAudio = urls.has(track.sourceId);
-    const access = hasAudio ? 'public' : track.payPlay ? 'member' : 'unavailable';
-    return {
-      ...track,
-      access,
-      hasYrc: false,
-      hasLyrics: true
-    };
-  });
-  if (results.length) {
-    searchCache.set(cacheKey, { results, until: Date.now() + 120000 });
-    if (searchCache.size > 200) searchCache.delete(searchCache.keys().next().value);
+  // 若用户已登录 QQ 音乐会员，单独用会员凭据检测受限曲目的可下载状态（不污染游客缓存）
+  if (auth?.key) {
+    const locked = results.filter(item => item.access !== 'public');
+    if (locked.length) {
+      try {
+        const memberUrls = await batchVkeyUrls(locked.map(item => item.sourceId), auth);
+        for (const item of locked) {
+          if (memberUrls.has(item.sourceId)) item.access = 'authorized';
+        }
+      } catch { /* 会员校验失败不影响游客结果 */ }
+    }
   }
   return results;
 }
@@ -253,9 +273,9 @@ export async function qqLyrics(mid) {
   return { lrc: decodeHtmlEntities(data?.lyric || '') };
 }
 
-export async function qqAudioUrl(mid) {
+export async function qqAudioUrl(mid, auth = null) {
   mid = validQqMid(mid);
-  const urls = await batchVkeyUrls([mid]);
+  const urls = await batchVkeyUrls([mid], auth);
   return urls.get(mid) || '';
 }
 
