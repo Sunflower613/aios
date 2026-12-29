@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#e5dcff"><title>指尖旋律</title><link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./style.css?v=16"></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#e5dcff"><title>指尖旋律</title><link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./style.css?v=22"></head>
 <body data-mood="sunshine">
   <svg class="icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
     <symbol id="i-download" viewBox="0 0 32 32"><path d="M16 4v16m-7-7 7 7 7-7M5 23v5h22v-5"/></symbol>
@@ -29,7 +29,7 @@
                 <div id="pause-mode" class="pause-mode"><button data-value="score" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg><span>计分模式</span></button><button data-value="rhythm" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg><span>节奏模式</span></button><button data-value="listen" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-music"/></svg><span>欣赏模式</span></button><button data-value="chart" aria-pressed="false"><svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><path d="m7 24 2-7L23 3l6 6-14 14-8 1ZM18 8l6 6M5 29h22"/></svg><span>制谱模式</span></button></div><p id="mode-change-note">切换模式会从头开始 · 欣赏模式不计入历史</p>
                 <label class="setting-label">音量 <input id="pause-volume" type="range" min="0" max="1" step="0.05" value="0.7" aria-label="暂停音量"></label>
                 <label class="setting-label">延迟 <output id="offset-value">0 ms</output><input id="offset" type="range" min="-200" max="200" step="10" value="0" aria-label="延迟"><small>歌词偏早向右调，偏晚向左调</small></label>
-                <div class="pause-actions"><button id="pause-leave" class="icon-button" aria-label="返回列表" title="返回列表"><svg class="icon"><use href="#i-list"/></svg></button><button id="resume" class="icon-button resume" aria-label="继续游戏" title="继续游戏"><svg class="icon"><use href="#i-play"/></svg></button><button id="restart" class="icon-button" aria-label="重新开始" title="重新开始"><svg class="icon"><use href="#i-restart"/></svg></button></div>
+                <div class="pause-actions"><button id="resume" class="icon-button resume" aria-label="继续游戏" title="继续游戏"><svg class="icon"><use href="#i-play"/></svg></button><div class="pause-sub-actions"><button id="pause-leave" class="icon-button" aria-label="返回列表" title="返回列表"><svg class="icon"><use href="#i-list"/></svg></button><button id="restart" class="icon-button" aria-label="重新开始" title="重新开始"><svg class="icon"><use href="#i-restart"/></svg></button><button id="settle-now" class="icon-button settle" type="button" aria-label="提前结算" title="提前结算" hidden><svg class="icon"><use href="#i-check"/></svg></button></div></div>
               </section>
             </div>
           </div>
@@ -37,5 +37,5 @@
         </div>
       </div>
     </section>
-  </main><script src="./boot-guard.js"></script><script type="module" src="./game.mjs?v=19"></script>
+  </main><script src="./boot-guard.js"></script><script type="module" src="./game.mjs?v=24"></script>
 </body></html>

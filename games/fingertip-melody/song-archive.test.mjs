@@ -24,10 +24,25 @@ test('ZIP manifest imports multiple audio files with their own lyric and chart',
 });
 
 test('ZIP without manifest pairs same-name files and song JSON', async () => {
-  const file = archive({ 'a/歌.mp3': new Uint8Array([1]), 'a/歌.yrc': '[0,100](0,100,0)好', 'a/歌.json': '{"artist":"某歌手","mood":"rain"}' });
+  const file = archive({ 'a/歌.mp3': new Uint8Array([1]), 'a/歌.yrc': '[0,100](0,100,0)好', 'a/歌.json': '{"artist":"某歌手","mood":"rain"}', 'a/歌.jpg': new Uint8Array([0xff, 0xd8, 0xff]) });
   let metadata;
   const result = await importArchive(file, () => {}, async (_audio, _lyric, info) => { metadata = info; });
   assert.equal(result.imported, 1);
   assert.equal(metadata.artist, '某歌手');
   assert.equal(metadata.mood, 'rain');
+  assert.equal(metadata.coverFile?.name, '歌.jpg');
+  assert.equal(metadata.coverFile?.type, 'image/jpeg');
+});
+
+test('ZIP manifest 会提取歌曲封面文件并传给导入器', async () => {
+  const file = archive({
+    'melody-manifest.json': JSON.stringify({ songs: [{ song: { title: '封面曲' }, audio: 'a.mp3', cover: 'a.png' }] }),
+    'a.mp3': new Uint8Array([1, 2]),
+    'a.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47])
+  });
+  let received;
+  const result = await importArchive(file, () => {}, async (_audio, _lyric, info) => { received = info; });
+  assert.equal(result.imported, 1);
+  assert.equal(received.coverFile?.name, 'a.png');
+  assert.equal(received.coverFile?.type, 'image/png');
 });

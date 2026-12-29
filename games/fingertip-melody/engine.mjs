@@ -8,6 +8,26 @@ export function ratingFor(round) {
   const accuracy = total ? (round.perfect + round.good * .6) / (total + round.wrong) * 100 : 0;
   return accuracy >= 95 ? 'V' : accuracy >= 90 ? 'S' : accuracy >= 80 ? 'A' : accuracy >= 70 ? 'B' : accuracy >= 60 ? 'C' : 'F';
 }
+export function settleStats(round, { early = false } = {}) {
+  const total = round.notes.length;
+  const played = round.notes.filter(note => note.status !== 'pending').length;
+  const remaining = total - played;
+  const partial = early && remaining > 0;
+  const base = partial ? played : total;
+  const denom = base + round.wrong;
+  const rawAccuracy = denom ? (round.perfect + round.good * .6) / denom * 100 : 0;
+  const accuracy = Math.round(rawAccuracy);
+  let grade;
+  if (!partial) {
+    grade = ratingFor(round);
+  } else if (!denom) {
+    grade = 'F';
+  } else {
+    // 提前结算且仍有未演奏音符时，按已演奏部分评级，封顶 V（完整曲才可获 φ）
+    grade = rawAccuracy >= 95 ? 'V' : rawAccuracy >= 90 ? 'S' : rawAccuracy >= 80 ? 'A' : rawAccuracy >= 70 ? 'B' : rawAccuracy >= 60 ? 'C' : 'F';
+  }
+  return { total, played, remaining, partial, accuracy, grade };
+}
 const CREDIT = /(?:作词|作曲|编曲|词曲|制作人|制作|录音|混音|母带|发行|出品|版权|原唱|演唱|歌手|监制|和声|合声|小号|弦乐|钢琴|吉他|贝斯|键盘|鼓手|鸣谢|统筹|策划|音乐总监|词|曲)\s*[:：]|(?:本作品|未经许可|著作权|版权所有|有限公司|股份公司|音乐工作室)|^(?:OP|SP|发行|出品|制作|宣传|企划|营销|推广|特别鸣谢|联合发行)\s*[:：/：\s]|^(?:作词|作曲|编曲|制作人|录音|混音|母带|监制|和声|合声)\s+[a-z]|^[《（(](?:海南话|黎族话|方言|独白|间奏|前奏|尾奏)[^》）)]*[》）)]$/i;
 
 export function parseLrc(source) {

@@ -6,6 +6,8 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { mergeResults, resourceGroup } from './catalog.mjs';
 import { accessFor, validId } from './scripts/netease.mjs';
+import { validQqMid, normalizeQqTrack, safeQqMediaUrl } from './scripts/qqmusic.mjs';
+import { validBvid, extractBvid, parseDurationText, stripHtmlTags, safeBiliMediaUrl, pickBestDashAudio } from './scripts/video-source.mjs';
 import { createServer, allowedOrigin, safeStaticPath, yrcToLrc, receiveUpload } from './scripts/server.mjs';
 
 test('local > public YRC > public LRC > membership, with recording-specific deduplication', () => {
@@ -89,4 +91,35 @@ test('advanced switch is advertised only by an available worker; rejected reques
   assert.equal((await fetch(base + 'prepare', { method: 'POST', body: form })).status, 400);
   ready = true;
   assert.deepEqual(await (await fetch(base + 'capabilities')).json(), { whisperx: true });
+});
+
+test('QQ 音乐与视频音源解析校验拒绝非法编号与非白名单媒体地址', async t => {
+  assert.equal(validQqMid('0039MnYb0qxYhV'), '0039MnYb0qxYhV');
+  assert.throws(() => validQqMid('../bad'));
+  const qqTrack = normalizeQqTrack({ mid: '0039MnYb0qxYhV', name: '晴天', singer: [{ name: '周杰伦' }], interval: 269, album: { mid: '000MkMni19ClKG' }, pay: { pay_play: 1 } });
+  assert.equal(qqTrack.source, 'qq');
+  assert.equal(qqTrack.cover, 'https://y.gtimg.cn/music/photo_new/T002R300x300M000000MkMni19ClKG.jpg');
+  assert.match(safeQqMediaUrl(['https://aqqmusic.tc.qq.com/'], 'C400test.m4a?vkey=1'), /^https:\/\/aqqmusic\.tc\.qq\.com\//);
+  assert.equal(safeQqMediaUrl(['https://evil.example/'], 'a.m4a'), '');
+
+  assert.equal(validBvid('BV1d4411N7zD'), 'BV1d4411N7zD');
+  assert.throws(() => validBvid('not-a-bvid'));
+  assert.equal(extractBvid('https://www.bilibili.com/video/BV1d4411N7zD/?spm=1'), 'BV1d4411N7zD');
+  assert.equal(parseDurationText('5:17'), 317);
+  assert.equal(parseDurationText('1:02:03'), 3723);
+  assert.equal(stripHtmlTags('周杰伦 - <em class="keyword">晴天</em>'), '周杰伦 - 晴天');
+  assert.equal(safeBiliMediaUrl('https://xy123.bilivideo.cn/upgcxcode/a.m4s'), 'https://xy123.bilivideo.cn/upgcxcode/a.m4s');
+  assert.equal(safeBiliMediaUrl('https://evil.example/a.m4s'), '');
+  const picked = pickBestDashAudio([
+    { codecs: 'fLaC', bandwidth: 500000 },
+    { codecs: 'mp4a.40.2', bandwidth: 64000 },
+    { codecs: 'mp4a.40.2', bandwidth: 132000 }
+  ]);
+  assert.equal(picked?.bandwidth, 132000);
+
+  const server = createServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/api/melody/search?source=unknown&q=test`);
+  assert.equal(res.status, 400);
 });

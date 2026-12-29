@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { parseLrc, makeChart, layoutChart, Round, RhythmRound, ratingFor } from './engine.mjs';
+import { parseLrc, makeChart, layoutChart, Round, RhythmRound, ratingFor, settleStats } from './engine.mjs';
 
 function fixture(texts = ['春风吹到我的窗前', '月光陪我唱到天明']) {
   const words = []; let time = 2;
@@ -22,6 +22,24 @@ test('ratings use unrounded accuracy and phi requires every note perfect with no
   assert.equal(ratingFor(round(60)), 'C');
   assert.equal(ratingFor(round(59)), 'F');
   assert.equal(ratingFor({ notes: [], perfect: 0, good: 0, wrong: 0 }), 'F');
+});
+
+test('提前结算按已演奏部分计算准确率且未完曲评级封顶 V，完曲仍正常评 φ', () => {
+  const notes = Array.from({ length: 200 }, (_, i) => ({ time: i + 1, lane: i % 4, char: '好' }));
+  const r = new Round(notes);
+  for (let i = 0; i < 10; i++) r.hit(i % 4, i + 1);
+  const partial = settleStats(r, { early: true });
+  assert.equal(partial.partial, true);
+  assert.equal(partial.played, 10);
+  assert.equal(partial.accuracy, 100);
+  assert.equal(partial.grade, 'V');
+
+  const shortRound = new Round(notes.slice(0, 5));
+  for (let i = 0; i < 5; i++) shortRound.hit(i % 4, i + 1);
+  const fullEarly = settleStats(shortRound, { early: true });
+  assert.equal(fullEarly.partial, false);
+  assert.equal(fullEarly.accuracy, 100);
+  assert.equal(fullEarly.grade, 'φ');
 });
 test('metadata, trailing companies, artists and rights notices are not playable', () => {
   const lines = parseLrc('[offset:100]\n[00:01]原唱：歌手\n[00:02]某某音乐有限公司\n[00:03]演唱：某某\n[00:04]本作品经过授权\n[00:05]OP:某某\n[00:06][00:08]花开，花落！');

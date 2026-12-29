@@ -1,5 +1,6 @@
 import { catalogApi } from './service.mjs';
 import { stripSingerPrefix, makeChart } from './engine.mjs';
+import { sha256Hex } from './crypto-utils.mjs';
 
 export function alignmentLyrics(lines, words, duration) {
   const usable = lines.map((line,i)=>({text:stripSingerPrefix(line.text).trim(),time:words.find(word=>word?.line===i)?.start ?? line.time})).filter(line=>line.text);
@@ -19,7 +20,7 @@ export async function regenerateChart(bytes, lines, words, duration, api = catal
   try { if(localStorage.getItem('melody-advanced-chart')==='1')backend='whisperx'; } catch {}
   form.set('backend',backend); form.set('preserveAudio','1');
   const result=await api('prepare',{method:'POST',body:form,signal:AbortSignal.timeout(31*60*1000)});
-  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(value=>value.toString(16).padStart(2,'0')).join('');
+  const hash = await sha256Hex(bytes);
   if(result.chart?.audioSha256!==hash) throw new Error('制谱服务返回了不同音频的谱面，请更新并重启曲库服务后重试');
   makeChart(result.chart,duration);
   return {chart:result.chart,lyric};

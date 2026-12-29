@@ -9,6 +9,8 @@ import { createReadStream } from 'node:fs';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { details, lyrics, search, validId, remote } from './netease.mjs';
+import { searchQq, qqDetails, qqLyrics, qqAudioUrl, QQ_HEADERS } from './qqmusic.mjs';
+import { searchVideos, videoDetails, videoAudioStream } from './video-source.mjs';
 
 const gameRoot = fileURLToPath(new URL('../', import.meta.url));
 const workspace = path.resolve(gameRoot, '../..'), media = path.resolve(process.env.MELODY_MEDIA_DIR || path.join(gameRoot, 'media'));
@@ -154,7 +156,7 @@ export async function receiveUpload(form, owner = 'local') {
   const file = form.get('audio'), lyric = form.get('lyrics');
   if (!file || typeof file.arrayBuffer !== 'function' || !file.size || file.size > 80 * 1024 * 1024) throw new Error('请选择 80MB 以内的音频文件');
   const ext = path.extname(file.name).toLowerCase();
-  if (!['.mp3', '.wav', '.flac', '.m4a', '.ogg', '.aac', '.opus', '.webm', '.wma'].includes(ext)) throw new Error('不支持此音频格式');
+  if (!['.mp3', '.wav', '.flac', '.m4a', '.ogg', '.aac', '.opus', '.webm', '.wma', '.mp4', '.mov', '.mkv', '.avi', '.flv', '.m4v', '.ts'].includes(ext)) throw new Error('不支持此音频或视频格式');
   let lyricText = '', native = false;
   if (lyric?.size) {
     if (lyric.size > 2 * 1024 * 1024) throw new Error('歌词文件过大');
@@ -248,7 +250,17 @@ export function createServer({ origins = publicOrigins, readCatalog = readLibrar
       if (url.pathname === '/api/melody/health') return send(res, 200, { ok: true, service: 'fingertip-melody', scope: origins.length ? 'server' : 'development' });
       if (url.pathname === '/api/melody/search' && req.method === 'GET') {
         const q = url.searchParams.get('q') || '';
+        const source = url.searchParams.get('source') || 'netease';
         if (q.length > 80) return send(res, 400, { error: '搜索词过长' });
+        if (!['netease', 'qq', 'video'].includes(source)) return send(res, 400, { error: '未知音源类型' });
+        if (source === 'qq') {
+          const songs = await searchQq(q);
+          return send(res, 200, { songs, provider: 'qq' });
+        }
+        if (source === 'video') {
+          const songs = await searchVideos(q);
+          return send(res, 200, { songs, provider: 'video' });
+        }
         const songs = await search(q);
         if (cookie) {
           for (const song of songs.filter(s => ['member','purchase'].includes(s.access))) {
@@ -269,30 +281,56 @@ export function createServer({ origins = publicOrigins, readCatalog = readLibrar
         return createReadStream(file).on('error', () => res.destroy()).pipe(res);
       }
       if (url.pathname === '/api/melody/resource' && req.method === 'GET') {
+        const source = url.searchParams.get('source') || 'netease';
+        if (source === 'qq') {
+          const id = url.searchParams.get('id');
+          const [song, lyricData] = await Promise.all([qqDetails(id), qqLyrics(id).catch(() => ({ lrc: '' }))]);
+          return send(res, 200, { song, yrc: '', lrc: lyricData.lrc || '' });
+        }
+        if (source === 'bilibili' || source === 'video') {
+          const { song } = await videoDetails(url.searchParams.get('id'));
+          return send(res, 200, { song, yrc: '', lrc: '' });
+        }
         const id = validId(url.searchParams.get('id'));
         const [song, data] = await Promise.all([details(id), cookie ? memberLyrics(id, cookie).catch(() => lyrics(id)) : lyrics(id)]);
         return send(res, 200, { song, yrc: data.yrc?.lyric || '', lrc: data.lrc?.lyric || '' });
       }
       if (url.pathname === '/api/melody/audio' && req.method === 'GET') {
-        const id = validId(url.searchParams.get('id'));
-        const authorized = cookie && await downloadUrl(id, cookie).catch(() => null);
-        const upstream = await remote(authorized || `https://music.163.com/song/media/outer/url?id=${id}.mp3`);
-        if (!upstream.headers.get('content-type')?.startsWith('audio/')) { await upstream.body?.cancel(); return send(res, 404, { error: '没有可下载音频' }); }
-        res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' });
+        const source = url.searchParams.get('source') || 'netease';
+        let upstream, contentType = 'audio/mpeg';
+        if (source === 'qq') {
+          const mediaUrl = await qqAudioUrl(url.searchParams.get('id'));
+          if (!mediaUrl) return send(res, 404, { error: '该 QQ 音乐曲目暂不提供免费可下载音频' });
+          upstream = await fetch(mediaUrl, { headers: { Referer: 'https://y.qq.com/', 'User-Agent': QQ_HEADERS['User-Agent'] }, signal: AbortSignal.timeout(30000) });
+          if (!upstream.ok) { await upstream.body?.cancel(); return send(res, 404, { error: 'QQ 音乐音频拉取失败' }); }
+          const upstreamType = upstream.headers.get('content-type') || '';
+          contentType = upstreamType.startsWith('audio/') ? upstreamType : 'audio/mp4';
+        } else if (source === 'bilibili' || source === 'video') {
+          const stream = await videoAudioStream(url.searchParams.get('id'));
+          upstream = await fetch(stream.url, { headers: stream.headers, signal: AbortSignal.timeout(45000) });
+          if (!upstream.ok) { await upstream.body?.cancel(); return send(res, 404, { error: '视频音轨拉取失败' }); }
+          contentType = stream.contentType || 'audio/mp4';
+        } else {
+          const id = validId(url.searchParams.get('id'));
+          const authorized = cookie && await downloadUrl(id, cookie).catch(() => null);
+          upstream = await remote(authorized || `https://music.163.com/song/media/outer/url?id=${id}.mp3`);
+          if (!upstream.headers.get('content-type')?.startsWith('audio/')) { await upstream.body?.cancel(); return send(res, 404, { error: '没有可下载音频' }); }
+        }
+        res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': 'no-store' });
         let size = 0;
         for await (const chunk of upstream.body) { size += chunk.length; if (size > 80 * 1024 * 1024 || res.destroyed) { res.destroy(); break; } if (!res.write(chunk)) await new Promise(resolve => { const done = () => { res.off('drain', done); res.off('close', done); resolve(); }; res.once('drain', done); res.once('close', done); }); }
         return res.end();
       }
       if (url.pathname === '/api/melody/prepare' && req.method === 'POST') {
-        if (!req.headers['content-type']?.startsWith('multipart/form-data;')) return send(res, 415, { error: '需要音频和 LRC 文件' });
+        if (!req.headers['content-type']?.startsWith('multipart/form-data;')) return send(res, 415, { error: '需要音视频和 LRC 文件' });
         if (uploads || active) return send(res, 429, { error: '制谱服务忙，请稍后重新导入' });
         uploads++; let folder;
         try {
           let size = 0; const chunks = [];
-          for await (const chunk of req) { size += chunk.length; if (size > 83 * 1024 * 1024) return send(res, 413, { error: '文件过大' }); chunks.push(chunk); }
+          for await (const chunk of req) { size += chunk.length; if (size > 155 * 1024 * 1024) return send(res, 413, { error: '文件过大，请控制在 150MB 以内' }); chunks.push(chunk); }
           const form = await new Response(Buffer.concat(chunks), { headers: { 'Content-Type': req.headers['content-type'] } }).formData();
           const file = form.get('audio'), lyric = form.get('lyrics');
-          if (!file?.size || file.size > 80 * 1024 * 1024 || (lyric?.size || 0) > 2 * 1024 * 1024) return send(res, 400, { error: '请选择音频和歌词' });
+          if (!file?.size || file.size > 150 * 1024 * 1024 || (lyric?.size || 0) > 2 * 1024 * 1024) return send(res, 400, { error: '请选择音视频和歌词' });
           const backend = form.get('backend') || 'lite';
           if (!['lite', 'whisperx'].includes(backend)) return send(res, 400, { error: '未知制谱方式' });
           if (lyric?.size && backend === 'whisperx' && !await probeAdvanced()) {

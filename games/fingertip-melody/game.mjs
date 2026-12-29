@@ -1,6 +1,7 @@
 import { openChartEditor } from './chart-editor.mjs';
 import { saveSong, initChartSettings, deviceSongs, hiddenSongs, removeSong, songKey, listFolders, createFolder, songPlacements, moveSongs } from './device-library.mjs';
-import { makeChart, layoutChart, Round, RhythmRound, ratingFor } from './engine.mjs?v=9';
+import { makeChart, layoutChart, Round, RhythmRound, ratingFor, settleStats } from './engine.mjs?v=10';
+import { sha256Hex } from './crypto-utils.mjs';
 import { Transport } from './transport.mjs';
 import { MenuAudio } from './menu-audio.mjs';
 import { initCatalogSearch } from './library-search.mjs';
@@ -18,7 +19,7 @@ let transport, library = [], selected, alignment, round;
 let managing = false, chosen = new Set(), placements = new Map(), folders = [], dragging = false;
 let mode = 'score', state = 'library';
 let pendingMode = mode;
-let settingsOrigin = null, resultOverlay = null;
+let settingsOrigin = null, resultOverlay = null, pausedAt = 0;
 let partialChart = false;
 let recording = [], recordingChars = [], recordingLines = [], songBytes;
 const lyricChars = text => text.normalize('NFC').match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]/gu) || [];
@@ -36,15 +37,19 @@ const ratings = ['F', 'C', 'B', 'A', 'S', 'V', 'φ'];
 function bestRating(song = selected, currentMode = mode) {
   try { const value = localStorage.getItem(`melody:${song.id}:${currentMode}:rating:v1${song === selected && partialChart ? ':partial' : ''}`); return ratings.includes(value) ? value : '—'; } catch { return '—'; }
 }
-function saveBest(score) {
+function saveBest(score, grade = ratingFor(round)) {
   try {
     localStorage.setItem(bestKey(), String(Math.max(readBest(), score)));
-    const grade = ratingFor(round);
     if (ratings.indexOf(grade) > ratings.indexOf(bestRating())) localStorage.setItem(`melody:${selected.id}:${mode}:rating:v1${partialChart ? ':partial' : ''}`, grade);
   } catch { /* Storage is optional. */ }
 }
 function coverUrl(song) {
-  try { const url = new URL(song.cover || '', location.href); return song.cover && ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }
+  if (!song?.cover || typeof song.cover !== 'string') return '';
+  if (/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,/i.test(song.cover)) return song.cover;
+  try {
+    const url = new URL(song.cover, location.href);
+    return ['http:', 'https:', 'blob:'].includes(url.protocol) ? url.href : '';
+  } catch { return ''; }
 }
 function applyCover(target, song) {
   target.querySelector('.cover-image')?.remove(); target.classList.remove('has-cover');
@@ -181,7 +186,7 @@ async function selectSong(song) {
   try {
     const [data, bytes] = await Promise.all([song.chart ? request(song.chart).then(r => r.json()) : Promise.resolve({ version: 2, lines: [], words: [], beats: [], method: 'audio-only' }), request(song.audio).then(r => r.arrayBuffer())]);
     if (generation !== token) return;
-    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const hash = await sha256Hex(bytes);
     if (song.chart && data.audioSha256 !== hash) throw new Error('谱面与音频版本不一致，请为当前音频重新制谱。');
     songBytes = bytes;
     repairKnownTiming(data);
@@ -342,19 +347,21 @@ function updateLyrics(time) {
 function pause() {
   if (!['playing', 'countdown', 'starting', 'ready', 'result'].includes(state)) return;
   settingsOrigin = state;
+  pausedAt = transport ? transport.time : 0;
   stop(); setState('paused'); $('pause').disabled = false; $('pause').innerHTML = icon('play'); $('pause').setAttribute('aria-label', '继续游戏'); $('pause').title = '继续游戏';
   overlay('', '', '', '');
   for (const id of ['overlay-label', 'overlay-title', 'overlay-copy']) $(id).hidden = true;
   pendingMode = mode; updatePauseMode(); $('pause-volume').value = $('volume').value;
+  if ($('settle-now')) $('settle-now').hidden = settingsOrigin !== 'playing';
   $('pause-settings').hidden = false;
 }
-async function finish() {
-  if (state !== 'playing') return;
+async function finish({ early = false } = {}) {
+  if (state !== 'playing' && !(early && state === 'paused')) return;
   if (mode === 'chart') {
     stop(); setState('result');
     if (!recording.length || recording.length !== recordingChars.length) { overlay('REC', '字点未录完整', `已录 ${recording.length}/${recordingChars.length} 个字，请重新录制。`, '重新制谱', prepare); return; }
     try {
-      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', songBytes))].map(v => v.toString(16).padStart(2, '0')).join('');
+      const hash = await sha256Hex(songBytes);
       const chart = { version: 2, method: 'manual', audioSha256: hash, duration: end, words: recording, lines: recordingLines.map((line, i) => ({...line, time: recording.find(word => word.line === i)?.start || 0})), beats: [] };
       await saveSong(selected, new Blob([songBytes]), chart);
       alignment = chart; selected.chart = URL.createObjectURL(new Blob([JSON.stringify(chart)], {type:'application/json'}));
@@ -362,14 +369,25 @@ async function finish() {
     } catch (error) { overlay('REC', '保存失败', error.message, '重新制谱', prepare); }
     return;
   }
-  if (mode === 'score') round.expire(end + 1);
-  if (mode === 'listen') {
+  if (mode === 'score') round.expire(early ? Math.max(0, pausedAt - offset) : end + 1);
+  if (mode === 'listen' && !early) {
     for (const note of round.notes) if (note.status === 'pending') round.accept(note);
     if (!round.notes.length) round.score = 100000;
   }
-  stop(); setState('result'); updateScore(); const previous = mode === 'listen' ? 0 : readBest(); if (mode !== 'listen') saveBest(round.score);
-  $('progress-fill').style.width = '100%';
-  resultOverlay = { grade: mode === 'listen' ? 'φ' : ratingFor(round), score: round.score.toLocaleString(), copy: mode === 'listen' ? '欣赏完成 · 满分\n本次不计入历史成绩' : `${round.accuracy}% 准确率\n最佳连击 ${round.maxCombo} · PERFECT ${round.perfect} · GOOD ${round.good}\n漏字 ${round.misses} · 点错 ${round.wrong}\n${round.score > previous ? '新的本地纪录' : `本地最高 ${previous.toLocaleString()} 分`}` };
+  const settled = settleStats(round, { early });
+  stop(); setState('result'); updateScore();
+  const previous = mode === 'listen' ? 0 : readBest();
+  if (mode !== 'listen') saveBest(round.score, settled.grade);
+  if (!early) $('progress-fill').style.width = '100%';
+  const settleHeader = settled.partial ? `提前结算 · 已完成 ${settled.played}/${settled.total} 字\n` : early ? '已完成全部谱面字点 · 提前结算\n' : '';
+  const listenCopy = early ? '已提前结束欣赏\n本次不计入历史成绩' : '欣赏完成 · 满分\n本次不计入历史成绩';
+  resultOverlay = {
+    grade: mode === 'listen' ? (early ? '♪' : 'φ') : settled.grade,
+    score: round.score.toLocaleString(),
+    copy: mode === 'listen'
+      ? listenCopy
+      : `${settleHeader}${settled.accuracy}% 准确率\n最佳连击 ${round.maxCombo} · PERFECT ${round.perfect} · GOOD ${round.good}\n漏字 ${round.misses} · 点错 ${round.wrong}\n${round.score > previous ? '新的本地纪录' : `本地最高 ${previous.toLocaleString()} 分`}`
+  };
   showResult();
 }
 function showResult() {
@@ -421,6 +439,7 @@ $('pause-mode')?.querySelectorAll('button').forEach(button => button.onclick = (
   pendingMode = button.dataset.value; updatePauseMode();
 });
 if ($('restart')) $('restart').onclick = () => { if (round && state === 'paused') { applyPendingMode(); prepare(); begin(); } };
+if ($('settle-now')) $('settle-now').onclick = () => { if (round && state === 'paused' && settingsOrigin === 'playing') finish({ early: true }); };
 if ($('leave')) $('leave').onclick = () => { stop(); location.assign('./index.html'); };
 if ($('pause-leave')) $('pause-leave').onclick = () => $('leave').onclick();
 for (const id of ['volume', 'pause-volume']) if ($(id)) $(id).oninput = event => { const volume = Number(event.target.value); $('volume').value = volume; if ($('pause-volume')) $('pause-volume').value = volume; menuAudio.volume = volume; if (transport) transport.volume = volume; };

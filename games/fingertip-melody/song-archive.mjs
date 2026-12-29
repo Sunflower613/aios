@@ -1,12 +1,13 @@
 import { unzipSync, zipSync, strFromU8, strToU8 } from './vendor/fflate.mjs';
 import { deviceRecords, importSong, songKey } from './device-library.mjs';
 
-const AUDIO = /\.(mp3|wav|flac|m4a|ogg|aac|opus|webm|wma)$/i;
+const AUDIO = /\.(mp3|wav|flac|m4a|ogg|aac|opus|webm|wma|mp4|mov|mkv|avi|flv|m4v|ts)$/i;
 const LYRIC = /\.(yrc|lrc)$/i;
+const IMAGE = /\.(jpe?g|png|webp|gif|avif)$/i;
 const safeName = value => String(value || 'song').replace(/[\\/<>:"|?*\x00-\x1f]/g, '_').slice(0, 90);
 const basename = path => path.split('/').pop();
 const stem = path => basename(path).replace(/\.[^.]+$/, '').toLowerCase();
-const mime = path => ({ mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', flac: 'audio/flac' })[path.split('.').pop().toLowerCase()] || 'application/octet-stream';
+const mime = path => ({ mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', flac: 'audio/flac', mp4: 'video/mp4', mov: 'video/quicktime', mkv: 'video/x-matroska', webm: 'video/webm', avi: 'video/x-msvideo', flv: 'video/x-flv', m4v: 'video/x-m4v', ts: 'video/mp2t', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif' })[path.split('.').pop().toLowerCase()] || 'application/octet-stream';
 
 export async function importArchive(file, progress = () => {}, importer = importSong) {
   if (!file?.size || file.size > 250 * 1024 * 1024) throw new Error('请选择 250MB 以内的 ZIP 压缩包');
@@ -30,7 +31,7 @@ export async function importArchive(file, progress = () => {}, importer = import
       const infoPath = match(/\.json$/i);
       let info = {};
       if (infoPath) { try { info = JSON.parse(strFromU8(files[infoPath])); } catch { throw new Error(`${basename(infoPath)} 不是有效 JSON`); } }
-      return { audio, lyrics: match(LYRIC) || info.lyrics, song: info.song || (info.words ? {} : info), chart: info.chart || info.chartPath || (info.words ? infoPath : undefined) };
+      return { audio, lyrics: match(LYRIC) || info.lyrics, cover: match(IMAGE) || info.cover, song: info.song || (info.words ? {} : info), chart: info.chart || info.chartPath || (info.words ? infoPath : undefined) };
     });
     // A JSON info file can contain an audio link instead of an audio file.
     for (const name of names.filter(name => /\.json$/i.test(name) && name !== manifestName)) {
@@ -66,7 +67,10 @@ export async function importArchive(file, progress = () => {}, importer = import
       else if (typeof entry.lyrics === 'string' && /\[\d/.test(entry.lyrics)) lyric = new File([entry.lyrics], /\[\d+,\d+\]/.test(entry.lyrics) ? 'song.yrc' : 'song.lrc');
       let chart = typeof entry.chart === 'string' && Object.hasOwn(files, entry.chart) ? JSON.parse(strFromU8(files[entry.chart])) : entry.chart;
       if (typeof chart === 'string') chart = undefined;
-      await importer(audio, lyric, { ...entry.song, ...(chart?.words ? { chart } : {}) }, progress);
+      const coverFile = typeof entry.cover === 'string' && Object.hasOwn(files, entry.cover) && IMAGE.test(entry.cover)
+        ? new File([files[entry.cover]], basename(entry.cover), { type: mime(entry.cover) })
+        : undefined;
+      await importer(audio, lyric, { ...entry.song, ...(chart?.words ? { chart } : {}), ...(coverFile ? { coverFile } : {}) }, progress);
       imported++;
     } catch (error) { errors.push(`${entry.song?.title || index + 1}：${error.message}`); }
   }
@@ -86,7 +90,14 @@ export async function exportArchive(songs, progress = () => {}) {
     const ext = AUDIO.exec(record.audio.name || '')?.[0] || ({ 'audio/wav': '.wav', 'audio/mp4': '.m4a', 'audio/ogg': '.ogg' })[record.audio.type] || '.mp3';
     const audio = folder + 'audio' + ext;
     files[audio] = new Uint8Array(await record.audio.arrayBuffer());
-    const entry = { song: record.song, audio };
+    const cleanSong = { ...record.song };
+    if (typeof cleanSong.cover === 'string' && cleanSong.cover.startsWith('blob:')) delete cleanSong.cover;
+    const entry = { song: cleanSong, audio };
+    if (record.cover instanceof Blob) {
+      const coverExt = ({ 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/avif': '.avif' })[record.cover.type] || '.jpg';
+      entry.cover = folder + 'cover' + coverExt;
+      files[entry.cover] = new Uint8Array(await record.cover.arrayBuffer());
+    }
     if (record.lyric) { entry.lyrics = folder + (/\[\d+,\d+\]/.test(record.lyric) ? 'lyrics.yrc' : 'lyrics.lrc'); files[entry.lyrics] = strToU8(record.lyric); }
     if (record.chart) { entry.chart = folder + 'chart.json'; files[entry.chart] = strToU8(JSON.stringify(record.chart)); }
     manifest.songs.push(entry);
