@@ -2,6 +2,8 @@
 export class Transport {
   constructor(audio = new Audio(), timers = globalThis) {
     this.audio = audio; this.timers = timers; this.until = Infinity; this.rate = 1; this.timer = null; this.epoch = 0;
+    this._onEnded = () => { this.epoch++; this.timers.clearTimeout(this.timer); this.onEnded?.(); };
+    audio.addEventListener?.('ended', this._onEnded);
     audio.preload = 'auto'; audio.preservesPitch = true; audio.mozPreservesPitch = true; audio.webkitPreservesPitch = true;
   }
   get time() { return Math.min(this.until, this.audio.currentTime); }
@@ -47,5 +49,5 @@ export class Transport {
     this.timer = this.timers.setTimeout(() => this.checkGate(), Math.max(4, Math.min(25, remaining)));
   }
   pause() { this.epoch++; this.timers.clearTimeout(this.timer); this.audio.pause(); }
-  dispose() { this.pause(); this.audio.removeAttribute('src'); this.audio.load(); this.audio.remove(); if (this.url) URL.revokeObjectURL(this.url); }
+  dispose() { this.pause(); this.audio.removeEventListener?.('ended', this._onEnded); this.audio.removeAttribute('src'); this.audio.load(); this.audio.remove(); if (this.url) URL.revokeObjectURL(this.url); }
 }

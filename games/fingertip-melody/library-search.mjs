@@ -5,10 +5,10 @@ import { importArchive } from './song-archive.mjs';
 
 const SOURCE_META = {
   music: {
-    label: '网易云 + QQ音乐',
-    placeholder: '搜索网易云与 QQ 音乐歌名或歌手',
-    idle: '已下载优先 · 同时搜索网易云音乐与 QQ 音乐',
-    done: '已合并展示网易云与 QQ 音乐 · 已下载 → 逐字 → 可下载 → 会员'
+    label: '网易云 + QQ + 酷狗',
+    placeholder: '搜索网易云、QQ 与酷狗音乐歌名或歌手',
+    idle: '已下载优先 · 同时搜索网易云、QQ 与酷狗音乐',
+    done: '已合并展示网易云、QQ 与酷狗音乐 · 已下载 → 逐字 → 可下载 → 会员'
   },
   video: {
     label: '视频音源',
@@ -32,6 +32,13 @@ const LOGIN_PROVIDERS = {
     scanPrompt: '请使用「手机 QQ」扫一扫下方二维码并确认授权登录 QQ 音乐。',
     cookieHint: '若扫码受限，可在网页版 y.qq.com 登录后复制包含 uin 与 qm_keyst（或 qqmusic_key）的 Cookie 粘贴到下方：',
     cookiePlaceholder: '粘贴包含 uin=...; qm_keyst=... 的 QQ 音乐 Cookie'
+  },
+  kugou: {
+    prefix: 'kugou-login',
+    title: '酷狗音乐会员',
+    scanPrompt: '请使用「酷狗音乐 App」扫一扫下方二维码并确认授权登录。',
+    cookieHint: '若扫码受限，可粘贴包含 token（或 t）与 userid（或 KugooID）的酷狗 Cookie：',
+    cookiePlaceholder: '粘贴包含 token=...; userid=... 的酷狗音乐 Cookie'
   }
 };
 
@@ -61,6 +68,7 @@ export function initCatalogSearch({ getLibrary, selectSong, reloadLibrary }) {
   const cookieSubmit = document.getElementById('login-cookie-submit');
   const neteaseBtn = document.getElementById('netease-account');
   const qqBtn = document.getElementById('qq-account');
+  const kugouBtn = document.getElementById('kugou-account');
 
   let activeSource = 'music';
   let loginProvider = 'netease';
@@ -72,7 +80,8 @@ export function initCatalogSearch({ getLibrary, selectSong, reloadLibrary }) {
 
   const accounts = {
     netease: { loggedIn: false, nickname: '' },
-    qq: { loggedIn: false, nickname: '' }
+    qq: { loggedIn: false, nickname: '' },
+    kugou: { loggedIn: false, nickname: '' }
   };
   let attempt = 0;
 
@@ -87,6 +96,11 @@ export function initCatalogSearch({ getLibrary, selectSong, reloadLibrary }) {
       qqBtn.textContent = a.loggedIn ? `QQ音乐：${a.nickname || '已登录'} · 退出` : 'QQ音乐登录';
       qqBtn.classList.toggle('logged-in', a.loggedIn);
     }
+    if (kugouBtn) {
+      const a = accounts.kugou;
+      kugouBtn.textContent = a.loggedIn ? `酷狗：${a.nickname || '已登录'} · 退出` : '酷狗登录';
+      kugouBtn.classList.toggle('logged-in', a.loggedIn);
+    }
   }
 
   function setAccount(provider, info) {
@@ -96,6 +110,7 @@ export function initCatalogSearch({ getLibrary, selectSong, reloadLibrary }) {
 
   api('login/state').then(data => setAccount('netease', data)).catch(() => {});
   api('qq-login/state').then(data => setAccount('qq', data)).catch(() => {});
+  api('kugou-login/state').then(data => setAccount('kugou', data)).catch(() => {});
 
   async function handleAccountButton(provider) {
     if (accounts[provider].loggedIn) {
@@ -111,6 +126,7 @@ export function initCatalogSearch({ getLibrary, selectSong, reloadLibrary }) {
 
   if (neteaseBtn) neteaseBtn.onclick = () => handleAccountButton('netease');
   if (qqBtn) qqBtn.onclick = () => handleAccountButton('qq');
+  if (kugouBtn) kugouBtn.onclick = () => handleAccountButton('kugou');
 
   memberDialog.onclose = () => { attempt++; };
   retry.onclick = () => startLogin(loginProvider);
@@ -192,6 +208,7 @@ export function initCatalogSearch({ getLibrary, selectSong, reloadLibrary }) {
 
   function sourceLabel(song) {
     if (song.source === 'qq') return 'QQ音乐';
+    if (song.source === 'kugou') return song.hasYrc ? '酷狗音乐 · 原生逐字' : '酷狗音乐';
     if (song.source === 'bilibili') return 'B站视频 · 自动提取音轨并匹配歌词';
     return song.hasLyrics ? '网易云音乐' : '网易云音乐 · 暂无可用歌词';
   }
@@ -218,6 +235,7 @@ export function initCatalogSearch({ getLibrary, selectSong, reloadLibrary }) {
       const badges = [];
       if (song.hasYrc || song.timing === 'provider-character-timestamps') badges.push('<span class="word-badge">逐字</span>');
       if (song.source === 'qq') badges.push('<span class="word-badge source-qq">QQ音乐</span>');
+      else if (song.source === 'kugou') badges.push('<span class="word-badge source-kugou">酷狗</span>');
       else if (song.source === 'netease') badges.push('<span class="word-badge source-netease">网易云</span>');
       else if (song.source === 'bilibili') badges.push('<span class="word-badge source-video">视频</span>');
       const cover = safeRemoteCover(song.cover);
@@ -232,7 +250,7 @@ export function initCatalogSearch({ getLibrary, selectSong, reloadLibrary }) {
       const song = songs[Number(button.dataset.song)];
       if (song.local && song.audio) { selectSong(song); return; }
       if (['member', 'purchase'].includes(song.access)) {
-        const provider = song.source === 'qq' ? 'qq' : 'netease';
+        const provider = song.source === 'qq' ? 'qq' : song.source === 'kugou' ? 'kugou' : 'netease';
         if (accounts[provider].loggedIn) {
           status.textContent = `当前${LOGIN_PROVIDERS[provider].title}账号未获得此曲目下载权限，可尝试切换「视频音源」`;
           return;

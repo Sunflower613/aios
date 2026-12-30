@@ -66,7 +66,7 @@
 
       if (!document.fullscreenElement && !document.mozFullScreenElement && !document.webkitFullscreenElement && !document.msFullscreenElement) {
         if (element.requestFullscreen) {
-          element.requestFullscreen();
+          element.requestFullscreen().catch?.(() => {});
         } else if (element.mozRequestFullScreen) {
           element.mozRequestFullScreen();
         } else if (element.webkitRequestFullscreen) {
@@ -76,14 +76,11 @@
         }
         button.querySelector("img").src = "full-e.png";
         button2.style.opacity = 0;
-        if (window.orientation !== undefined || screen.orientation !== undefined) {
-          // This is a mobile device, lock the screen orientation
-          screen.orientation.lock('portrait');
-        }
+        screen.orientation?.lock?.('portrait')?.catch?.(() => {});
       }
       else {
         if (document.exitFullscreen) {
-          document.exitFullscreen();
+          document.exitFullscreen().catch?.(() => {});
         } else if (document.mozCancelFullScreen) {
           document.mozCancelFullScreen();
         } else if (document.webkitExitFullscreen) {
@@ -93,10 +90,7 @@
         }
         button.querySelector("img").src = "full.png";
         button2.style.opacity = 0.5;
-        if (window.orientation !== undefined || screen.orientation !== undefined) {
-          // This is a mobile device, unlock the screen orientation
-          screen.orientation.unlock();
-        }
+        try { screen.orientation?.unlock?.(); } catch {}
       }
       sleep(3000).then(() => {
         button.style.opacity = 0.5;
@@ -131,9 +125,9 @@
 </head>
 
 <body>
-  <button id="FSbutton" onclick="launchFullscreen(document.documentElement)" ontouchstart="launchFullscreen(document.documentElement)"><img src="full.png" alt=""
+  <button id="FSbutton" onclick="launchFullscreen(document.documentElement)"><img src="full.png" alt=""
       width="100%"></button>
-  <button id="AFbutton" onclick="audioPause()" ontouchstart="audioPause()"><img src="horn.png" alt="" width="100%"></button>
+  <button id="AFbutton" onclick="audioPause()"><img src="horn.png" alt="" width="100%"></button>
   <canvas id="canvas"></canvas>
   <script>
     function clickEffect() {
@@ -163,26 +157,28 @@
         loop();
         window.addEventListener("mousemove", function (e) {
           pushFireworks(5, randBetween(1, 5), e.clientX, e.clientY);
-          audio_fire.play();
+          audio_fire.play().catch?.(() => {});
         }, false);
         window.addEventListener("mouseup", function (e) {
           pushFireworks(15, randBetween(70, 80), e.clientX, e.clientY);
           audio_fire.pause();
-          audio_boom.play();
+          audio_boom.play().catch?.(() => {});
           index++;
         }, false);
         window.addEventListener("touchmove", function (e) {
+          if (e.target && e.target.closest && e.target.closest('button')) return;
           e.preventDefault();
           let touch = e.touches[0];
           pushFireworks(5, randBetween(1, 5), touch.clientX, touch.clientY);
-          audio_fire.play();
+          audio_fire.play().catch?.(() => {});
         }, { passive: false });
         window.addEventListener("touchend", function (e) {
+          if (e.target && e.target.closest && e.target.closest('button')) return;
           e.preventDefault();
           let touch = e.changedTouches[0];
           pushFireworks(15, randBetween(70, 80), touch.clientX, touch.clientY);
           audio_fire.pause();
-          audio_boom.play();
+          audio_boom.play().catch?.(() => {});
           index++;
         }, { passive: false });
 
@@ -191,13 +187,14 @@
       }
 
       function updateSize() {
-        canvas.width = window.innerWidth * 2;
-        canvas.height = window.innerHeight * 2;
-        canvas.style.width = window.innerWidth + 'px';
-        canvas.style.height = window.innerHeight + 'px';
-        ctx.scale(2, 2);
-        width = (canvas.width = window.innerWidth);
-        height = (canvas.height = window.innerHeight);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        canvas.style.width = width + 'px';
+        canvas.style.height = height + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
 
       class Firework {
@@ -258,13 +255,14 @@
         ctx.fillStyle = "rgba(0, 0, 0, 0.1)";
         ctx.fillRect(0, 0, width, height);
 
-        fireworks.forEach((firework, index) => {
+        for (let i = fireworks.length - 1; i >= 0; i--) {
+          const firework = fireworks[i];
           firework.update();
           firework.draw(ctx);
           if (!firework.isAlive()) {
-            fireworks.splice(index, 1);
+            fireworks.splice(i, 1);
           }
-        });
+        }
 
         requestAnimationFrame(loop);
       }

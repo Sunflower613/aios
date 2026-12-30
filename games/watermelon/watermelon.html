@@ -233,30 +233,29 @@
       const keyState = { A: false, D: false, LEFT: false, RIGHT: false };
 
       function restartGame() {
-        // 清空两个容器的球
+        // 清空两个容器的球体（保留静态边界）
         bodiesL = [];
         bodiesR = [];
         mergingL.clear();
         mergingR.clear();
-        function cleanBounds(world) {
+        function cleanBalls(world) {
           for (let b of [...world.bodies]) {
-            if (b.isBound) World.remove(world, b);
+            if (!b.isBound) World.remove(world, b);
           }
         }
-        cleanBounds(worldL);
-        cleanBounds(worldR);
+        cleanBalls(worldL);
+        cleanBalls(worldR);
+        createBoundsForWorlds();
         scoreRefL.value = 0;
         scoreRefR.value = 0;
+        scoreLEl.textContent = '0';
+        scoreREl.textContent = '0';
 
         // 重置计时器
         time = 0;
         document.getElementById('timer').innerText = `0s`;
         clearInterval(timerInterval);
         timerInterval = null;
-
-        // 重新开始游戏循环（防止动画停住）
-        isDroppingLeft = false;
-        isDroppingRight = false;
       }
 
       // sizing & bounds
@@ -386,7 +385,7 @@
                 World.add(engine.world, newB);
                 bodiesArr.push(newB);
                 Body.setVelocity(newB, { x: 0, y: -3 });
-                // scoreRef.value += BALLS[nextType].score;
+                scoreRef.value += BALLS[nextType].score;
               } finally {
                 mergingSet.delete(A.id);
                 mergingSet.delete(B.id);
@@ -410,12 +409,15 @@
       }
 
       // safe init on load
+      let loopsStarted = false;
       function init() {
         fitCanvasAndBounds(); // size and bounds
         startRunners();
-        // start loops
-        requestAnimationFrame(drawLoop);
-        requestAnimationFrame(mainLoop);
+        if (!loopsStarted) {
+          loopsStarted = true;
+          requestAnimationFrame(drawLoop);
+          requestAnimationFrame(mainLoop);
+        }
       }
       window.addEventListener('load', init);
 
@@ -653,18 +655,8 @@
         for (let t of ev.changedTouches) touchMap.delete(t.identifier);
       });
 
-      // start runners now that everything ready
-      function ensureRunnersStartedOnce() {
-        if (!window._runnersStarted) {
-          window._runnersStarted = true;
-          const r1 = Runner.create();
-          const r2 = Runner.create();
-          Runner.run(r1, engineL);
-          Runner.run(r2, engineR);
-        }
-      }
       // start after small timeout to ensure canvas sized
-      setTimeout(() => { fitCanvasAndBounds(); ensureRunnersStartedOnce(); }, 60);
+      setTimeout(() => { fitCanvasAndBounds(); startRunners(); }, 60);
 
       // expose some helpers for debugging
       window._game = {

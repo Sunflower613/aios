@@ -43,12 +43,12 @@ class BlackjackGame {
             return;
         }
 
-        // 设置昵称
+        // 设置昵称（URLSearchParams.get 已自动解码一次，避免 % 触发 URIError）
         if (urlNickname) {
-            this.nickname = decodeURIComponent(urlNickname);
+            this.nickname = urlNickname;
         }
         if (urlAccount) {
-            this.accountName = decodeURIComponent(urlAccount);
+            this.accountName = urlAccount;
             this.playerId = `account_${this.accountName}`;
         } else {
             const storedAccount = this.getStoredAccount();

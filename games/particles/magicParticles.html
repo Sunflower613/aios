@@ -4,7 +4,6 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>随心粒子</title>
-    <script src="http://cdn.sucai8.cn/cdn/jquery/jquery-1.10.2.js"></script>
     <style>
       html{
         overflow: hidden;
@@ -89,11 +88,11 @@
     </style>
     <script>
       function launchFullscreen(element) {
-        const button=document.getElementById('FSbutton');
-        button.style.opacity=1;
+        const button = document.getElementById('FSbutton');
+        if (button) button.style.opacity = 1;
         if (!document.fullscreenElement && !document.mozFullScreenElement && !document.webkitFullscreenElement && !document.msFullscreenElement ) {
           if(element.requestFullscreen) {
-              element.requestFullscreen();
+              element.requestFullscreen().catch?.(() => {});
           } else if(element.mozRequestFullScreen) {
               element.mozRequestFullScreen();
           } else if(element.webkitRequestFullscreen) {
@@ -101,15 +100,12 @@
           } else if(element.msRequestFullscreen) {
               element.msRequestFullscreen();
           }
-	button.querySelector("img").src = "full-e.png";
-          if (window.orientation !== undefined || screen.orientation !== undefined) {
-            // This is a mobile device, lock the screen orientation
-            screen.orientation.lock('portrait');
-        }
+          if (button) button.querySelector("img").src = "full-e.png";
+          screen.orientation?.lock?.('portrait')?.catch?.(() => {});
       } 
       else {
           if(document.exitFullscreen) {
-              document.exitFullscreen();
+              document.exitFullscreen().catch?.(() => {});
           } else if(document.mozCancelFullScreen) {
               document.mozCancelFullScreen();
           } else if(document.webkitExitFullscreen) {
@@ -117,25 +113,22 @@
           } else if(document.msExitFullscreen) {
               document.msExitFullscreen();
           }
-	button.querySelector("img").src = "full.png";
-          if (window.orientation !== undefined || screen.orientation !== undefined) {
-            // This is a mobile device, unlock the screen orientation
-            screen.orientation.unlock();
-        }
+          if (button) button.querySelector("img").src = "full.png";
+          try { screen.orientation?.unlock?.(); } catch {}
       }
-      sleep(3000).then(() => {
-        button.style.opacity=0.5;
-      });
-      sleep(5000).then(() => {
-        button.style.opacity=0.2;
-      });
+      if (button) {
+        sleep(3000).then(() => {
+          button.style.opacity = 0.5;
+        });
+        sleep(5000).then(() => {
+          button.style.opacity = 0.2;
+        });
+      }
      
     }
     function sleep(ms) {
       return new Promise(resolve => setTimeout(resolve, ms));
   }
-  
-  launchFullscreen(document.documentElement);
     </script>
   </head>
   <body>

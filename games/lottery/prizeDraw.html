@@ -117,19 +117,22 @@
             window.history.replaceState({}, '', url);
         }
         function splitItems(str) {
-            // 支持逗号、换行、全角逗号分割，并识别 *数字 权重
+            // 支持逗号、换行、全角逗号分割，并识别 *数字 权重（限制总数上限避免页面卡死）
+            const MAX_ITEMS = 200;
             const arr = str.split(/,|，|\n|\r/).map(s => s.trim()).filter(Boolean);
             let result = [];
-            arr.forEach(item => {
+            for (const item of arr) {
                 const match = item.match(/^(.*?)(?:\*(\d+))?$/);
-                if (match) {
+                if (match && match[1].trim()) {
                     const name = match[1].trim();
-                    const count = match[2] ? parseInt(match[2], 10) : 1;
+                    const rawCount = match[2] ? parseInt(match[2], 10) : 1;
+                    const count = Math.max(1, Math.min(rawCount || 1, MAX_ITEMS - result.length));
                     for (let i = 0; i < count; i++) {
                         result.push(name);
                     }
+                    if (result.length >= MAX_ITEMS) break;
                 }
-            });
+            }
             // 洗牌打乱顺序
             for (let i = result.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
@@ -141,6 +144,8 @@
         const ctx = canvas.getContext('2d');
         const spinBtn = document.getElementById('spinBtn');
         const clearBtn = document.getElementById('clearBtn');
+        const generateBtn = document.getElementById('generateBtn');
+        const confirmBtn = document.getElementById('confirmBtn');
         const resultDiv = document.getElementById('result');
         const itemsInput = document.getElementById('itemsInput');
         const numInput = document.getElementById('numInput');
@@ -202,6 +207,7 @@
         }
 
         function updateItems() {
+            if (spinning) return;
             items = splitItems(itemsInput.value);
             angle = 0;
             drawWheel();
@@ -213,8 +219,9 @@
         itemsInput.addEventListener('blur', updateItems);
         itemsInput.addEventListener('keyup', e => { if (e.key === 'Enter') updateItems(); });
 
-        numInput.addEventListener('change', function() {
-            let n = parseInt(numInput.value);
+        function generateNumberedItems() {
+            if (spinning) return;
+            let n = parseInt(numInput.value, 10);
             if (isNaN(n) || n < 2) n = 2;
             if (n > 100) n = 100;
             let arr = [];
@@ -223,9 +230,13 @@
             }
             itemsInput.value = arr.join(',');
             updateItems();
-        });
+        }
+        numInput.addEventListener('change', generateNumberedItems);
+        if (generateBtn) generateBtn.addEventListener('click', generateNumberedItems);
+        if (confirmBtn) confirmBtn.addEventListener('click', updateItems);
 
         function clear() {
+            if (spinning) return;
             itemsInput.value = '';
             updateItems();
         }

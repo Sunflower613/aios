@@ -142,14 +142,15 @@ class ShareCardManager {
         });
 
         // 自由模式下允许用户就地自由修改饮品名称
+        const safeDrinkNameAttr = String(drinkName || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         const titleHtml = isLevel ? `
-            <div class="polaroid-drink-title">${drinkName}</div>
+            <div class="polaroid-drink-title">${safeDrinkNameAttr}</div>
         ` : `
             <div class="polaroid-drink-title-editable" id="polaroidEditableTitleWrap" title="点击可自由修改专属特调名称">
                 <input type="text" 
                        class="polaroid-title-input" 
                        id="polaroidTitleInput" 
-                       value="${drinkName}" 
+                       value="${safeDrinkNameAttr}" 
                        maxlength="20" 
                        placeholder="输入专属特调名字..." />
                 <span class="polaroid-edit-icon" id="polaroidEditIcon" title="点击修改名称">✏️</span>
@@ -262,6 +263,7 @@ class ShareCardManager {
         const titleInput = document.getElementById("polaroidTitleInput");
         const editIcon = document.getElementById("polaroidEditIcon");
         if (titleInput) {
+            titleInput.value = drinkName;
             const commitNameChange = () => {
                 const newName = titleInput.value.trim() || "我的专属奇迹特调";
                 drinkName = newName;
@@ -453,6 +455,7 @@ class ShareCardManager {
             };
 
             img.onerror = () => {
+                URL.revokeObjectURL(url);
                 onSvgDrawn();
             };
 
@@ -766,7 +769,10 @@ class ShareCardManager {
 
         ctx.fillStyle = "#8a7566";
         ctx.font = "bold 17px -apple-system, 'PingFang SC', sans-serif";
-        ctx.fillText(data.isLevel ? (data.score === 100 ? "· 奇迹调饮大师 S+" : "· 完美通关") : "· 自由灵感之作", 32, textStartY + 268);
+        const levelComment = data.isLevel
+            ? (data.score === 100 ? "· 奇迹调饮大师 S+" : data.score >= 80 ? "· 极佳品味" : data.score >= 60 ? "· 通关合格" : "· 差强人意 (未过关)")
+            : "· 自由灵感之作";
+        ctx.fillText(levelComment, 32, textStartY + 268);
 
         // 底部右侧：自适应渲染印章与清晰可扫二维码（恒定 10px 紧致白边 + 严格整数像素，杜绝白边过宽或模块粘连）
         if (window.QRCodeEngine) {

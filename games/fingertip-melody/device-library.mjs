@@ -22,7 +22,14 @@ export async function initChartSettings(panel, toggle) {
 function db() { return new Promise((resolve, reject) => { const r = indexedDB.open('melody-device-library', 2); r.onupgradeneeded = () => { for (const name of ['songs', 'hidden', 'folders', 'placements']) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name, name === 'songs' ? { keyPath: 'key' } : undefined); }; r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); }); }
 async function transaction(store, mode, action) { const d = await db(); return new Promise((resolve, reject) => { const t = d.transaction(store, mode), r = action(t.objectStore(store)); t.oncomplete = () => { d.close(); resolve(r.result); }; t.onerror = t.onabort = () => { d.close(); reject(t.error || new Error('浏览器存储失败')); }; }); }
 export const songKey = song => `${song.source}:${song.sourceId || song.id}`;
-function revoke(key) { (urls.get(key) || []).forEach(URL.revokeObjectURL); urls.delete(key); }
+function revoke(key) {
+  const entry = urls.get(key);
+  if (!entry) return;
+  for (const url of [entry.audio, entry.chart, entry.cover]) {
+    if (url) URL.revokeObjectURL(url);
+  }
+  urls.delete(key);
+}
 const ALLOWED_COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
 const MAX_COVER_BYTES = 15 * 1024 * 1024;
 const MAX_COVER_DIMENSION = 800;
@@ -155,17 +162,26 @@ export async function deviceSongs() {
         };
         return request;
       });
+      revoke(record.key);
     }
   }
+  const liveKeys = new Set(records.map(record => record.key));
+  for (const key of [...urls.keys()]) {
+    if (!liveKeys.has(key)) revoke(key);
+  }
   return records.map(record => {
-    revoke(record.key);
-    const audio = URL.createObjectURL(record.audio);
-    const chart = record.chart ? URL.createObjectURL(new Blob([JSON.stringify(record.chart)], { type: 'application/json' })) : '';
-    const coverBlobUrl = record.cover instanceof Blob ? URL.createObjectURL(record.cover) : '';
-    urls.set(record.key, [audio, chart, coverBlobUrl].filter(Boolean));
+    let entry = urls.get(record.key);
+    if (!entry) {
+      entry = {
+        audio: URL.createObjectURL(record.audio),
+        chart: record.chart ? URL.createObjectURL(new Blob([JSON.stringify(record.chart)], { type: 'application/json' })) : '',
+        cover: record.cover instanceof Blob ? URL.createObjectURL(record.cover) : ''
+      };
+      urls.set(record.key, entry);
+    }
     const baseSong = sanitizeStoredSong(record.song);
-    const cover = coverBlobUrl || (record.coverRemoved ? '' : baseSong.cover || '');
-    return { ...baseSong, cover, customCover: Boolean(coverBlobUrl), device: true, audio, chart, playable: !!chart };
+    const cover = entry.cover || (record.coverRemoved ? '' : baseSong.cover || '');
+    return { ...baseSong, cover, customCover: Boolean(entry.cover), device: true, audio: entry.audio, chart: entry.chart, playable: !!entry.chart };
   });
 }
 export async function deviceRecords(keys) {
@@ -198,6 +214,7 @@ export async function saveSong(song, audio, chart, lyric = '', cover = undefined
     return request;
   });
   await transaction('hidden', 'readwrite', s => s.delete(key));
+  revoke(key);
 }
 export async function updateSongCover(song, coverFile) {
   const key = songKey(song);
@@ -222,6 +239,7 @@ export async function updateSongCover(song, coverFile) {
     return request;
   });
   if (!updated) throw new Error('歌曲记录尚未就绪，请稍后重试');
+  revoke(key);
   return normalized;
 }
 export async function chartVersions(song, initial) {
@@ -239,8 +257,9 @@ export async function chartVersions(song, initial) {
   return transaction('songs', 'readonly', store => store.get(key));
 }
 export async function changeChartVersion(song, action, id, value) {
-  return transaction('songs', 'readwrite', store => {
-    const request = store.get(songKey(song));
+  const key = songKey(song);
+  const result = await transaction('songs', 'readwrite', store => {
+    const request = store.get(key);
     request.onsuccess = () => {
       const record = request.result; if (!record) return;
       const versions = record.charts || [];
@@ -253,6 +272,8 @@ export async function changeChartVersion(song, action, id, value) {
       store.put(record);
     }; return request;
   });
+  revoke(key);
+  return result;
 }
 export function yrcChart(text, duration, hash) {
   const lines = [], words = [];
@@ -353,17 +374,17 @@ export async function downloadSong(song, progress) {
   const yrc = data.yrc || '';
   const lrc = data.lrc || '';
   const mergedMeta = { ...song, ...data.song };
-  if (source === 'bilibili') {
-    // 视频可能含片头片尾，自动匹配的 YRC/LRC 若时间戳超出视频长度或校验失败，平滑降级到 LRC 或纯音频
+  if (source === 'bilibili' || source === 'kugou') {
+    // 视频可能含片头片尾，酷狗 KRC 偶尔含非单字时间轴；优先逐字 YRC，失败平滑降级到 LRC 或纯音频
     if (yrc) {
       try {
         return await importSong(audio, new File([yrc], 'song.yrc'), mergedMeta, progress);
-      } catch { /* YRC 与视频时长不完全吻合时降级 LRC */ }
+      } catch { /* YRC 校验不通过时降级 LRC */ }
     }
     if (lrc) {
       try {
         return await importSong(audio, new File([lrc], 'song.lrc'), mergedMeta, progress);
-      } catch { /* 自动制谱失败时保留已下载的视频音频 */ }
+      } catch { /* 自动制谱失败时保留已下载音频 */ }
     }
     return importSong(audio, null, mergedMeta, progress);
   }

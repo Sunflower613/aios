@@ -201,18 +201,53 @@ func (rm *RoomManager) JoinRoom(roomID, playerID, nickname, accountName string) 
 // LeaveRoom 离开房间
 func (rm *RoomManager) LeaveRoom(roomID, playerID string) {
 	rm.mu.Lock()
-	defer rm.mu.Unlock()
-
-	room, exists := rm.rooms[roomID]
-	if exists {
+	var roomToNotify *Room
+	if room, exists := rm.rooms[roomID]; exists {
 		room.RemovePlayer(playerID)
 		delete(rm.players, playerID)
 
-		// 如果房间空了，删除房间
-		if room.PlayerCount() == 0 {
+		// 若房间内无真人玩家，清理残留机器人并销毁房间
+		if !rm.hasHumanPlayerLocked(room) {
+			rm.cleanupRoomBotsLocked(room)
 			delete(rm.rooms, roomID)
+		} else {
+			roomToNotify = room
 		}
 	}
+	rm.mu.Unlock()
+
+	if roomToNotify != nil {
+		if roomToNotify.CheckGameEnd() {
+			rm.handleGameEnd(roomToNotify)
+		} else {
+			rm.sendPlayersList(roomToNotify)
+		}
+	}
+}
+
+// hasHumanPlayerLocked 检查房间内是否还有真人玩家（调用方需持有 rm.mu）
+func (rm *RoomManager) hasHumanPlayerLocked(room *Room) bool {
+	room.Lock.RLock()
+	defer room.Lock.RUnlock()
+	for _, p := range room.Players {
+		if !p.IsBot {
+			return true
+		}
+	}
+	return false
+}
+
+// cleanupRoomBotsLocked 清理房间内残留的机器人索引（调用方需持有 rm.mu）
+func (rm *RoomManager) cleanupRoomBotsLocked(room *Room) {
+	room.Lock.Lock()
+	defer room.Lock.Unlock()
+	for id, p := range room.Players {
+		if p.IsBot {
+			delete(rm.players, id)
+			delete(room.Players, id)
+		}
+	}
+	room.PlayerIDs = room.PlayerIDs[:0]
 }
 
 // GetPlayer 获取玩家
@@ -265,10 +300,11 @@ func (rm *RoomManager) handlePlayerDisconnect(player *Player) {
 	go func() {
 		time.Sleep(3 * time.Second) // 延迟 3 秒以允许刷新重连
 		rm.mu.Lock()
-		defer rm.mu.Unlock()
 
+		var roomToNotify *Room
 		p, exists := rm.players[playerID]
 		if !exists {
+			rm.mu.Unlock()
 			return
 		}
 		// 如果 p.Conn 为空，或者连接已被标记为关闭，说明在此期间没有连回
@@ -278,12 +314,22 @@ func (rm *RoomManager) handlePlayerDisconnect(player *Player) {
 				room.RemovePlayer(playerID)
 				delete(rm.players, playerID)
 
-				if room.PlayerCount() > 0 {
-					// 重新发送玩家列表给房间内的其他人
-					rm.sendPlayersList(room)
+				if rm.hasHumanPlayerLocked(room) {
+					roomToNotify = room
 				} else {
+					rm.cleanupRoomBotsLocked(room)
 					delete(rm.rooms, roomID)
 				}
+			}
+		}
+		rm.mu.Unlock()
+
+		// 释放 rm.mu 后再触发结算或广播，避免锁顺序死锁
+		if roomToNotify != nil {
+			if roomToNotify.CheckGameEnd() {
+				rm.handleGameEnd(roomToNotify)
+			} else {
+				rm.sendPlayersList(roomToNotify)
 			}
 		}
 	}()
@@ -687,8 +733,9 @@ func (rm *RoomManager) botPlay(room *Room) {
 
 // handleGameEnd 处理游戏结束
 func (rm *RoomManager) handleGameEnd(room *Room) {
-	// 计算结果
-	results := make([]map[string]interface{}, 0)
+	// 在写锁内收集快照、计算赢家并更新积分，随后释放锁再广播（避免不可重入锁死锁）
+	room.Lock.Lock()
+	results := make([]map[string]interface{}, 0, len(room.Players))
 	maxScore := 0
 
 	// 找出最高分（不超过21）
@@ -699,7 +746,11 @@ func (rm *RoomManager) handleGameEnd(room *Room) {
 	}
 
 	// 生成结果：所有达到最高分的玩家都是赢家（平局）
-	for _, player := range room.Players {
+	for _, id := range room.PlayerIDs {
+		player, exists := room.Players[id]
+		if !exists {
+			continue
+		}
 		isWinner := player.Status != StatusBust && player.HandValue == maxScore && maxScore > 0
 		totalScore := accountStore.GetScore(player.AccountName)
 		if isWinner && !player.IsBot && player.AccountName != "" {
@@ -717,12 +768,14 @@ func (rm *RoomManager) handleGameEnd(room *Room) {
 		}
 		results = append(results, result)
 	}
+	roomID := room.ID
+	room.Lock.Unlock()
 
 	// 广播游戏结束
 	room.Broadcast(Message{
 		Type: TypeGameEnd,
 		Data: toJSON(map[string]interface{}{
-			"roomId":  room.ID,
+			"roomId":  roomID,
 			"results": results,
 		}),
 	})

@@ -27,6 +27,7 @@ const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}
 const menuAudio = new MenuAudio();
 let menuPreference = true;
 let start = 0, end = 0, offset = 0, generation = 0, frame = 0, countdownUntil = 0, lastLine = -1, action;
+let audioEndedAt = 0, audioEndedTime = 0;
 let draggingProgress = false, progressWasPlaying = false;
 const LISTEN_LOOP_MODES = ['single', 'sequence', 'shuffle'];
 let listenLoop = (() => {
@@ -175,7 +176,7 @@ function overlay(label, title, copy, button, callback) {
 }
 if ($('overlay-action')) $('overlay-action').onclick = () => action?.();
 function clearNotes() { for (const map of [elements, beatElements]) { map.forEach(el => el.remove()); map.clear(); } }
-function stop() { generation++; transport?.pause(); cancelAnimationFrame(frame); $('pause').disabled = true; }
+function stop() { generation++; audioEndedAt = 0; audioEndedTime = 0; transport?.pause(); cancelAnimationFrame(frame); $('pause').disabled = true; }
 
 async function selectSong(song, { autoStartListen = false } = {}) {
   if (!$('play-screen')) { sessionStorage.setItem('melody-selected', JSON.stringify(song)); location.assign('./play.html?song=' + encodeURIComponent(songKey(song))); return; }
@@ -212,6 +213,17 @@ async function selectSong(song, { autoStartListen = false } = {}) {
     transport = nextTransport; transport.volume = Number($('volume').value); alignment = data;
     transport.audio.id = 'song-audio'; transport.audio.hidden = true; document.body.append(transport.audio);
     transport.onError = () => { pause(); overlay('TRY AGAIN', '音乐暂时停住了', '点一下继续演奏。', '继续', begin); };
+    transport.onEnded = () => {
+      if (state !== 'playing') return;
+      if (mode === 'score' && offset > 0) {
+        if (!audioEndedAt) {
+          audioEndedAt = performance.now();
+          audioEndedTime = Math.max(transport.time, end);
+        }
+      } else {
+        finish();
+      }
+    };
     $('timing-note').textContent = `${!song.chart ? '仅有音频，可用欣赏模式听歌' : data.method === 'provider-character-timestamps' ? '原生逐字谱面' : data.method === 'lite-zipformer-ctc' ? '轻量逐字谱面' : '音频逐字对齐'}${data.bpm ? ` · ${Math.round(data.bpm)} BPM` : ''}${data.review?.required ? ' · 部分字需听校' : ''}`;
     prepare();
     if (autoStartListen && mode === 'listen') await startListenDirectly();
@@ -268,7 +280,8 @@ function tick(now) {
       else if (transport.time < (round.next?.time ?? end)) transport.play(round.next?.time ?? end, round.rate);
     }
   } else if (state === 'playing') {
-    const time = transport.time - (mode === 'rhythm' ? 0 : offset);
+    const mediaTime = audioEndedAt > 0 ? audioEndedTime + (now - audioEndedAt) / 1000 : transport.time;
+    const time = mediaTime - (mode === 'rhythm' ? 0 : offset);
     if (mode === 'score' && round.expire(time)) { feedback('MISS', false); updateScore(); }
     if (mode === 'listen') {
       let changed = false;
@@ -286,7 +299,15 @@ function tick(now) {
       if ($('progress-thumb')) $('progress-thumb').style.left = pct;
     }
     $('transport-status').textContent = mode === 'rhythm' ? (transport.playing ? `${round.rate.toFixed(2)}×` : '点下一个字，继续音乐') : mode === 'listen' ? `欣赏中 · ${listenLoopMeta().label}` : '原曲速度 · 1.00×';
-    if (transport.time >= end - .001) { finish(); return; }
+    if (mode === 'score' && offset > 0) {
+      if (transport.time >= end - .001 && !audioEndedAt) {
+        audioEndedAt = now;
+        audioEndedTime = Math.max(transport.time, end);
+      }
+      if (time >= end - .001) { finish(); return; }
+    } else if (transport.time >= end - .001) {
+      finish(); return;
+    }
   } else return;
   frame = requestAnimationFrame(tick);
 }
@@ -624,6 +645,7 @@ function updateProgressSeekable() {
 }
 function seekListenTo(targetTime, resumePlaying = false) {
   if (mode !== 'listen' || !transport || !round) return;
+  audioEndedAt = 0; audioEndedTime = 0;
   const clamped = Math.max(start, Math.min(Math.max(start, end - 0.05), targetTime));
   transport.seek(clamped);
   pausedAt = clamped;

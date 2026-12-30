@@ -1,5 +1,6 @@
 import { accountCookie, loginAction, downloadUrl, memberLyrics } from './cloud-account.mjs';
 import { qqAccountAuth, qqLoginAction } from './qq-account.mjs';
+import { kugouAccountAuth, kugouLoginAction } from './kugou-account.mjs';
 import http from 'node:http';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -11,6 +12,7 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { details, lyrics, search, validId, remote } from './netease.mjs';
 import { searchQq, qqDetails, qqLyrics, qqAudioUrl, QQ_HEADERS } from './qqmusic.mjs';
+import { searchKugou, kugouDetails, kugouLyrics, kugouAudioUrl, KUGOU_HEADERS } from './kugou.mjs';
 import { searchVideos, videoDetails, videoAudioStream, findMatchingLyrics } from './video-source.mjs';
 
 const gameRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -51,6 +53,33 @@ function advancedAvailable() {
   return advancedProbe;
 }
 const coverCache = new Map();
+const memberUrlCache = new Map();
+const MEMBER_URL_TTL = 180000;
+function getCachedMemberUrl(owner, songId) {
+  const key = `${owner}:${songId}`;
+  const hit = memberUrlCache.get(key);
+  if (!hit) return undefined;
+  if (hit.until <= Date.now()) { memberUrlCache.delete(key); return undefined; }
+  return hit.url;
+}
+function setCachedMemberUrl(owner, songId, url) {
+  const key = `${owner}:${songId}`;
+  if (memberUrlCache.size >= 500) {
+    const now = Date.now();
+    for (const [k, v] of memberUrlCache) if (v.until <= now) memberUrlCache.delete(k);
+    if (memberUrlCache.size >= 500) memberUrlCache.delete(memberUrlCache.keys().next().value);
+  }
+  memberUrlCache.set(key, { url, until: Date.now() + MEMBER_URL_TTL });
+}
+async function fetchWithHeaderTimeout(url, options = {}, headerTimeoutMs = 25000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error('音频服务响应超时')), headerTimeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function withCovers(songs) {
   return Promise.all(songs.map(async song => {
     if (song.cover || song.source !== 'netease') return song;
@@ -275,8 +304,19 @@ export function createServer({ origins = publicOrigins, readCatalog = readLibrar
           return send(res, qqAuthRoute[1] === 'cookie' ? 400 : 502, { error: error.message || 'QQ 音乐登录服务暂不可用，请重试' });
         }
       }
+      const kugouAuthRoute = url.pathname.match(/^\/api\/melody\/kugou-login\/(start|check|state|logout|cookie)$/);
+      if (kugouAuthRoute && req.method === (['start', 'logout', 'cookie'].includes(kugouAuthRoute[1]) ? 'POST' : 'GET')) {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+          const payload = kugouAuthRoute[1] === 'cookie' ? await readJsonBody(req) : {};
+          return send(res, 200, await kugouLoginAction(kugouAuthRoute[1], owner, payload));
+        } catch (error) {
+          return send(res, kugouAuthRoute[1] === 'cookie' ? 400 : 502, { error: error.message || '酷狗音乐登录服务暂不可用，请重试' });
+        }
+      }
       const cookie = accountCookie(owner);
       const qqAuth = qqAccountAuth(owner);
+      const kugouAuth = kugouAccountAuth(owner);
       if (url.pathname === '/api/melody/capabilities' && req.method === 'GET') {
         return send(res, 200, { whisperx: await probeAdvanced() });
       }
@@ -285,35 +325,51 @@ export function createServer({ origins = publicOrigins, readCatalog = readLibrar
         const q = url.searchParams.get('q') || '';
         const source = url.searchParams.get('source') || 'music';
         if (q.length > 80) return send(res, 400, { error: '搜索词过长' });
-        if (!['music', 'netease', 'qq', 'video'].includes(source)) return send(res, 400, { error: '未知音源类型' });
+        if (!['music', 'netease', 'qq', 'kugou', 'video'].includes(source)) return send(res, 400, { error: '未知音源类型' });
         const queryNetease = async (limit = 20) => {
           const list = await search(q, limit);
           if (cookie) {
-            for (const song of list.filter(s => ['member', 'purchase'].includes(s.access))) {
-              if (await downloadUrl(song.sourceId, cookie).catch(() => null)) song.access = 'authorized';
-            }
+            const targets = list.filter(s => ['member', 'purchase'].includes(s.access));
+            let next = 0;
+            const checkOne = async (song) => {
+              let url = getCachedMemberUrl(owner, song.sourceId);
+              if (url === undefined) {
+                url = await downloadUrl(song.sourceId, cookie).catch(() => null);
+                setCachedMemberUrl(owner, song.sourceId, url || null);
+              }
+              if (url) song.access = 'authorized';
+            };
+            await Promise.all(Array.from({ length: Math.min(4, targets.length) }, async () => {
+              while (next < targets.length) await checkOne(targets[next++]);
+            }));
           }
           return list;
         };
         if (source === 'music') {
-          const [ne, qq] = await Promise.allSettled([queryNetease(20), searchQq(q, 20, qqAuth)]);
+          const [ne, qq, kg] = await Promise.allSettled([queryNetease(15), searchQq(q, 15, qqAuth), searchKugou(q, 15, kugouAuth)]);
           const neSongs = ne.status === 'fulfilled' ? ne.value : [];
           const qqSongs = qq.status === 'fulfilled' ? qq.value : [];
-          if (!neSongs.length && !qqSongs.length && ne.status === 'rejected' && qq.status === 'rejected') {
+          const kgSongs = kg.status === 'fulfilled' ? kg.value : [];
+          if (!neSongs.length && !qqSongs.length && !kgSongs.length && ne.status === 'rejected' && qq.status === 'rejected' && kg.status === 'rejected') {
             throw new Error('网络曲库搜索暂时不可用');
           }
-          // 交错合并网易云与 QQ 音乐搜索结果，让两平台曲目自然混排
+          // 交错合并网易云、QQ 音乐与酷狗音乐搜索结果，让三平台曲目自然混排
           const merged = [];
-          const maxLen = Math.max(neSongs.length, qqSongs.length);
+          const maxLen = Math.max(neSongs.length, qqSongs.length, kgSongs.length);
           for (let i = 0; i < maxLen; i++) {
             if (i < neSongs.length) merged.push(neSongs[i]);
             if (i < qqSongs.length) merged.push(qqSongs[i]);
+            if (i < kgSongs.length) merged.push(kgSongs[i]);
           }
           return send(res, 200, { songs: merged, provider: 'music' });
         }
         if (source === 'qq') {
           const songs = await searchQq(q, 20, qqAuth);
           return send(res, 200, { songs, provider: 'qq' });
+        }
+        if (source === 'kugou') {
+          const songs = await searchKugou(q, 20, kugouAuth);
+          return send(res, 200, { songs, provider: 'kugou' });
         }
         if (source === 'video') {
           const songs = await searchVideos(q);
@@ -339,6 +395,11 @@ export function createServer({ origins = publicOrigins, readCatalog = readLibrar
           const [song, lyricData] = await Promise.all([qqDetails(id), qqLyrics(id).catch(() => ({ lrc: '' }))]);
           return send(res, 200, { song, yrc: '', lrc: lyricData.lrc || '' });
         }
+        if (source === 'kugou') {
+          const id = url.searchParams.get('id');
+          const [song, lyricData] = await Promise.all([kugouDetails(id), kugouLyrics(id).catch(() => ({ yrc: '', lrc: '' }))]);
+          return send(res, 200, { song, yrc: lyricData.yrc || '', lrc: lyricData.lrc || '' });
+        }
         if (source === 'bilibili' || source === 'video') {
           const { song } = await videoDetails(url.searchParams.get('id'));
           const matched = await findMatchingLyrics(song, {
@@ -359,24 +420,37 @@ export function createServer({ origins = publicOrigins, readCatalog = readLibrar
         if (source === 'qq') {
           const mediaUrl = await qqAudioUrl(url.searchParams.get('id'), qqAuth);
           if (!mediaUrl) return send(res, 404, { error: qqAuth ? '当前 QQ 音乐账号未获得此曲目下载权限' : '该 QQ 音乐曲目暂不提供免费可下载音频，可登录后重试' });
-          upstream = await fetch(mediaUrl, { headers: { Referer: 'https://y.qq.com/', 'User-Agent': QQ_HEADERS['User-Agent'], ...(qqAuth?.cookie ? { Cookie: qqAuth.cookie } : {}) }, signal: AbortSignal.timeout(30000) });
+          upstream = await fetchWithHeaderTimeout(mediaUrl, { headers: { Referer: 'https://y.qq.com/', 'User-Agent': QQ_HEADERS['User-Agent'], ...(qqAuth?.cookie ? { Cookie: qqAuth.cookie } : {}) } }, 25000);
           if (!upstream.ok) { await upstream.body?.cancel(); return send(res, 404, { error: 'QQ 音乐音频拉取失败' }); }
           const upstreamType = upstream.headers.get('content-type') || '';
           contentType = upstreamType.startsWith('audio/') ? upstreamType : 'audio/mp4';
+        } else if (source === 'kugou') {
+          const mediaUrl = await kugouAudioUrl(url.searchParams.get('id'), kugouAuth);
+          if (!mediaUrl) return send(res, 404, { error: kugouAuth ? '当前酷狗音乐账号未获得此曲目下载权限' : '该酷狗曲目暂不提供免费可下载音频，可登录后重试' });
+          upstream = await fetchWithHeaderTimeout(mediaUrl, { headers: KUGOU_HEADERS }, 25000);
+          if (!upstream.ok) { await upstream.body?.cancel(); return send(res, 404, { error: '酷狗音乐音频拉取失败' }); }
+          const upstreamType = upstream.headers.get('content-type') || '';
+          contentType = upstreamType.startsWith('audio/') ? upstreamType : 'audio/mpeg';
         } else if (source === 'bilibili' || source === 'video') {
           const stream = await videoAudioStream(url.searchParams.get('id'));
-          upstream = await fetch(stream.url, { headers: stream.headers, signal: AbortSignal.timeout(45000) });
+          upstream = await fetchWithHeaderTimeout(stream.url, { headers: stream.headers }, 25000);
           if (!upstream.ok) { await upstream.body?.cancel(); return send(res, 404, { error: '视频音轨拉取失败' }); }
           contentType = stream.contentType || 'audio/mp4';
         } else {
           const id = validId(url.searchParams.get('id'));
           const authorized = cookie && await downloadUrl(id, cookie).catch(() => null);
-          upstream = await remote(authorized || `https://music.163.com/song/media/outer/url?id=${id}.mp3`);
-          if (!upstream.headers.get('content-type')?.startsWith('audio/')) { await upstream.body?.cancel(); return send(res, 404, { error: '没有可下载音频' }); }
+          upstream = await fetchWithHeaderTimeout(authorized || `https://music.163.com/song/media/outer/url?id=${id}.mp3`, {}, 25000);
+          if (!upstream.ok || !upstream.headers.get('content-type')?.startsWith('audio/')) { await upstream.body?.cancel(); return send(res, 404, { error: '没有可下载音频' }); }
         }
         res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': 'no-store' });
+        const onClientClose = () => { if (!res.writableEnded) upstream.body?.cancel().catch(() => {}); };
+        res.once('close', onClientClose);
         let size = 0;
-        for await (const chunk of upstream.body) { size += chunk.length; if (size > 80 * 1024 * 1024 || res.destroyed) { res.destroy(); break; } if (!res.write(chunk)) await new Promise(resolve => { const done = () => { res.off('drain', done); res.off('close', done); resolve(); }; res.once('drain', done); res.once('close', done); }); }
+        try {
+          for await (const chunk of upstream.body) { size += chunk.length; if (size > 80 * 1024 * 1024 || res.destroyed) { upstream.body?.cancel().catch(() => {}); res.destroy(); break; } if (!res.write(chunk)) await new Promise(resolve => { const done = () => { res.off('drain', done); res.off('close', done); resolve(); }; res.once('drain', done); res.once('close', done); }); }
+        } finally {
+          res.off('close', onClientClose);
+        }
         return res.end();
       }
       if (url.pathname === '/api/melody/prepare' && req.method === 'POST') {
@@ -385,8 +459,20 @@ export function createServer({ origins = publicOrigins, readCatalog = readLibrar
         uploads++; let folder;
         try {
           let size = 0; const chunks = [];
-          for await (const chunk of req) { size += chunk.length; if (size > 155 * 1024 * 1024) return send(res, 413, { error: '文件过大，请控制在 150MB 以内' }); chunks.push(chunk); }
-          const form = await new Response(Buffer.concat(chunks), { headers: { 'Content-Type': req.headers['content-type'] } }).formData();
+          for await (const chunk of req) {
+            size += chunk.length;
+            if (size > 155 * 1024 * 1024) {
+              chunks.length = 0;
+              send(res, 413, { error: '文件过大，请控制在 150MB 以内' });
+              req.destroy();
+              return;
+            }
+            chunks.push(chunk);
+          }
+          let merged = Buffer.concat(chunks);
+          chunks.length = 0;
+          const form = await new Response(merged, { headers: { 'Content-Type': req.headers['content-type'] } }).formData();
+          merged = null;
           const file = form.get('audio'), lyric = form.get('lyrics');
           if (!file?.size || file.size > 150 * 1024 * 1024 || (lyric?.size || 0) > 2 * 1024 * 1024) return send(res, 400, { error: '请选择音视频和歌词' });
           const backend = form.get('backend') || 'lite';
@@ -397,7 +483,10 @@ export function createServer({ origins = publicOrigins, readCatalog = readLibrar
           folder = await mkdtemp(path.join(tmpdir(), 'melody-prepare-'));
           const preserveAudio = form.get('preserveAudio') === '1';
           const original = path.join(folder, 'input'), audio = preserveAudio ? original : path.join(folder, 'song.mp3'), lrc = path.join(folder, 'song.lrc'), output = path.join(folder, 'song.chart.json');
-          await writeFile(original, Buffer.from(await file.arrayBuffer())); if (lyric?.size) await writeFile(lrc, await lyric.text());
+          let rawBytes = Buffer.from(await file.arrayBuffer());
+          await writeFile(original, rawBytes);
+          rawBytes = null;
+          if (lyric?.size) await writeFile(lrc, await lyric.text());
           const inspected = await promisify(execFile)(pythonPath(), [path.join(gameRoot, 'scripts/align.py'), '--inspect-audio', original, '--output', audio], { timeout: 120000, windowsHide: true });
           if (lyric?.size) await align({}, audio, lrc, output, backend);
           return send(res, 200, { duration: JSON.parse(inspected.stdout.trim()).duration, chart: lyric?.size ? JSON.parse(await readFile(output, 'utf8')) : null, ...(preserveAudio ? {} : {audio: (await readFile(audio)).toString('base64')}) });

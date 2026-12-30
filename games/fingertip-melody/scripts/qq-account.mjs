@@ -44,7 +44,7 @@ export function parseQqCookieInput(raw) {
   const rawUin = map.get('uin') || map.get('p_uin') || map.get('wxuin') || map.get('musicid') || '';
   const uin = rawUin.replace(/^o0*/, '').replace(/\D/g, '');
   const key = map.get('qm_keyst') || map.get('qqmusic_key') || map.get('musickey') || '';
-  if (!uin || !key) return null;
+  if (!uin || !key || !/^[\x21-\x7e]{8,512}$/.test(key)) return null;
   const cookie = `uin=${uin}; qm_keyst=${key}; qqmusic_key=${key}`;
   return { uin, key, cookie };
 }
@@ -181,7 +181,32 @@ export async function qqLoginAction(action, device, payload = {}) {
   }
   if (action === 'cookie') {
     const parsed = parseQqCookieInput(payload?.cookie);
-    if (!parsed) throw new Error('请粘贴包含 uin 和 qm_keyst（或 qqmusic_key）的 QQ 音乐 Cookie');
+    if (!parsed) throw new Error('请粘贴包含有效 uin 和 qm_keyst（或 qqmusic_key）的 QQ 音乐 Cookie');
+    // 轻量探测凭据是否被上游明确拒绝；网络波动时不误伤
+    try {
+      const checkRes = await fetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Referer: 'https://y.qq.com/', 'User-Agent': QQ_UA, Cookie: parsed.cookie },
+        body: JSON.stringify({
+          comm: { uin: parsed.uin, format: 'json', ct: 24, cv: 0, authst: parsed.key, tmeLoginType: 2 },
+          req: {
+            module: 'vkey.GetVkeyServer',
+            method: 'CgiGetVkey',
+            param: { guid: '2796982635', songmid: ['0039MnYb0qxYhV'], songtype: [0], uin: parsed.uin, loginflag: 1, platform: '20' }
+          }
+        }),
+        signal: AbortSignal.timeout(8000)
+      });
+      if (checkRes.ok) {
+        const data = await checkRes.json();
+        const code = data?.req?.code ?? data?.code;
+        if (code === 1000 || code === 104003) {
+          throw new Error('该 QQ 音乐 Cookie 无效或已过期，请重新复制');
+        }
+      }
+    } catch (error) {
+      if (error?.message?.includes('无效或已过期')) throw error;
+    }
     const nickname = `QQ音乐(${parsed.uin.slice(-4)})`;
     sessions.set(device, { ...parsed, nickname, until: Date.now() + 24 * 3600000 });
     pending.delete(device);

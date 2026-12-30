@@ -55,6 +55,7 @@ rsync -a --delete \
   --exclude '3d-home/build.log' --exclude '3d-home/rebuild2.log' \
   --exclude '3d-home/*.py' --exclude '3d-home/*.pre-sso-strip.bak' \
   --exclude 'games/21dian/backend/build/server.log' --exclude 'games/21dian/backend/build/server.pid' \
+  --exclude 'games/21dian/backend/build/accounts.json' --exclude 'games/21dian/backend/build/blackjack-linux-amd64' \
   --exclude 'games/21dian/backend/*.go' --exclude 'games/21dian/backend/go.mod' \
   --exclude 'games/21dian/backend/go.sum' --exclude 'games/21dian/backend/build.sh' \
   --exclude 'games/21dian/backend/build.bat' --exclude 'games/21dian/backend/deploy/' \
@@ -81,6 +82,7 @@ echo "   权限/可执行位已修正"
 
 # --------------------------------------------- 4) Node API 切换为无 SSO 版本
 install -o ubuntu -g ubuntu -m 644 "$SRC/game-api/server.js" "$API/server.js"
+install -o ubuntu -g ubuntu -m 644 "$SRC/game-api/database.js" "$API/database.js"
 printf 'PORT=3001\n' > "$API/.env"
 chown ubuntu:ubuntu "$API/.env"
 cat > /etc/systemd/system/aios-api.service <<'UNIT'
@@ -158,9 +160,27 @@ if [ -f /tmp/.aios_panel_changed ]; then
   echo "   面板 Caddy 已重新加载（仅清理残留）"
 fi
 
+# ---------------------------------------------------------------- 6.5) 指尖旋律后端代码同步
+MELODY_APP=/home/ubuntu/apps/fingertip-melody
+MELODY_UPDATED=0
+if [ -d "$MELODY_APP" ] && [ -f /etc/systemd/system/fingertip-melody.service ]; then
+  rsync -a \
+    --exclude node_modules --exclude media --exclude .venv \
+    --exclude .tools --exclude .models --exclude __pycache__ \
+    --exclude server.env \
+    "$SRC/games/fingertip-melody/" "$MELODY_APP/"
+  chown -R ubuntu:ubuntu "$MELODY_APP"
+  MELODY_UPDATED=1
+  echo "   指尖旋律后端代码已同步"
+fi
+
 # ---------------------------------------------------------------- 7) 生效
 systemctl daemon-reload
 systemctl restart aios-api.service
+if [ "$MELODY_UPDATED" = "1" ]; then
+  systemctl restart fingertip-melody.service
+  echo "   fingertip-melody 已重启"
+fi
 systemctl enable blackjack.service
 systemctl restart blackjack.service
 systemctl enable aios-caddy.service

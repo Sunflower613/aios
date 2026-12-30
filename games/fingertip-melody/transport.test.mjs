@@ -35,3 +35,27 @@ test('a paused stale play promise cannot resurrect a timer', async () => {
   transport.play(20); transport.pause(); resolve(); await Promise.resolve();
   assert.equal(pending.size, 0); assert.equal(audio.paused, true);
 });
+test('audio ended event clears gate timer and invokes onEnded callback', async () => {
+  const listeners = new Map();
+  const audio = {
+    currentTime: 0, duration: 10, paused: true,
+    play() { this.paused = false; return Promise.resolve(); },
+    pause() { this.paused = true; },
+    addEventListener(name, fn) { listeners.set(name, fn); },
+    removeEventListener(name, fn) { if (listeners.get(name) === fn) listeners.delete(name); },
+    removeAttribute() {}, load() {}, remove() {}
+  };
+  const pending = new Map(); let id = 0;
+  const timers = { setTimeout(fn) { pending.set(++id, fn); return id; }, clearTimeout(key) { pending.delete(key); } };
+  const transport = new Transport(audio, timers);
+  let ended = 0;
+  transport.onEnded = () => { ended++; };
+  transport.play(10, 1);
+  await Promise.resolve();
+  assert.equal(pending.size, 1);
+  listeners.get('ended')?.();
+  assert.equal(pending.size, 0);
+  assert.equal(ended, 1);
+  transport.dispose();
+  assert.equal(listeners.size, 0);
+});

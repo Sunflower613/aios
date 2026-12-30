@@ -3279,7 +3279,22 @@ class BartenderApp {
             this.c3State.levelTimer = null;
         }
 
-        // 2. 暂停当前客人的耐心倒计时，精准记录剩余毫秒数
+        // 2. 暂停自动店员出杯定时器，恢复后自动续接
+        if (this.c3State.autoServeTimer || this.c3State.spawnAutoServeTimer) {
+            if (this.c3State.autoServeTimer) {
+                clearTimeout(this.c3State.autoServeTimer);
+                this.c3State.autoServeTimer = null;
+            }
+            if (this.c3State.spawnAutoServeTimer) {
+                clearTimeout(this.c3State.spawnAutoServeTimer);
+                this.c3State.spawnAutoServeTimer = null;
+            }
+            if (this.c3State.autoServing) {
+                this.c3State.autoServePausedPending = true;
+            }
+        }
+
+        // 3. 暂停当前客人的耐心倒计时，精准记录剩余毫秒数
         if (this.c3State.customerTimer) {
             clearInterval(this.c3State.customerTimer);
             this.c3State.customerTimer = null;
@@ -3364,6 +3379,12 @@ class BartenderApp {
                 }
             }, 100);
         }
+
+        // 3. 若暂停前正在自动出单，恢复后继续触发
+        if (this.c3State.autoServing && this.c3State.currentCustomer && this.c3State.autoServePausedPending) {
+            this.c3State.autoServePausedPending = false;
+            this.triggerAutoServe();
+        }
     }
 
     // 动态刷新提前打烊按钮外观与交互状态 (出杯进度整合进打烊按钮)
@@ -3396,6 +3417,11 @@ class BartenderApp {
             clearTimeout(this.c3State.autoServeTimer);
             this.c3State.autoServeTimer = null;
         }
+        if (this.c3State.spawnAutoServeTimer) {
+            clearTimeout(this.c3State.spawnAutoServeTimer);
+            this.c3State.spawnAutoServeTimer = null;
+        }
+        this.c3State.autoServePausedPending = false;
         this.c3State.autoServing = false;
     }
 
@@ -3534,11 +3560,20 @@ class BartenderApp {
 
         // 🌟 若当前处于店员托管持续自动出单状态，稍作间隔后自动开始制作下一杯
         if (this.c3State.autoServing) {
-            setTimeout(() => {
-                if (this.c3State.autoServing && this.c3State.currentCustomer) {
-                    this.triggerAutoServe();
-                }
-            }, 600);
+            if (this.c3State.spawnAutoServeTimer) {
+                clearTimeout(this.c3State.spawnAutoServeTimer);
+                this.c3State.spawnAutoServeTimer = null;
+            }
+            if (this.c3State.isPaused) {
+                this.c3State.autoServePausedPending = true;
+            } else {
+                this.c3State.spawnAutoServeTimer = setTimeout(() => {
+                    this.c3State.spawnAutoServeTimer = null;
+                    if (!this.c3State.isPaused && this.c3State.active && this.c3State.autoServing && this.c3State.currentCustomer) {
+                        this.triggerAutoServe();
+                    }
+                }, 600);
+            }
         }
     }
 
@@ -3587,7 +3622,8 @@ class BartenderApp {
 
         // 调配动画在 1250ms 全部完成，1450ms 优雅出杯结算
         this.c3State.autoServeTimer = setTimeout(() => {
-            if (this.c3State.active && this.c3State.autoServing && this.c3State.currentCustomer) {
+            this.c3State.autoServeTimer = null;
+            if (!this.c3State.isPaused && this.c3State.active && this.c3State.autoServing && this.c3State.currentCustomer) {
                 this.finishC3Drink();
             }
         }, 1450);

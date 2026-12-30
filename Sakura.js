@@ -104,6 +104,7 @@ function getRandom(option) {
 }
 
 function startSakura() {
+    if (document.getElementById('canvas_sakura')) return;
 
     requestAnimationFrame = window.requestAnimationFrame ||
         window.mozRequestAnimationFrame ||
@@ -121,7 +122,7 @@ function startSakura() {
     cxt = canvas.getContext('2d');
     var sakuraList = new SakuraList();
     for (var i = 0; i < 20; i++) {
-        var sakura, randomX, randomY, randomS, randomR, randomFnx, randomFny;
+        var sakura, randomX, randomY, randomS, randomR, randomFnx, randomFny, randomFnR;
         randomX = getRandom('x');
         randomY = getRandom('y');
         randomR = getRandom('r');
@@ -146,9 +147,10 @@ function startSakura() {
 }
 
 window.onresize = function() {
-    var canvasSnow = document.getElementById('canvas_snow');
-    canvasSnow.width = window.innerWidth;
-    canvasSnow.height = window.innerHeight;
+    var canvasSakura = document.getElementById('canvas_sakura');
+    if (!canvasSakura) return;
+    canvasSakura.width = window.innerWidth;
+    canvasSakura.height = window.innerHeight;
 }
 
 img.onload = function() {

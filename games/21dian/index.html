@@ -655,18 +655,19 @@
     });
 
     const nickInput = document.getElementById('nickname-input');
+    const passInput = document.getElementById('password-input');
     if (nickInput) {
-      nickInput.addEventListener('keypress', (e) => {
-        if (nickInput) {
-          // 由于不再提供本地账号登录，这里保留空保护
+      nickInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          if (passInput && !passInput.value) passInput.focus();
+          else loginAccount();
         }
       });
     }
 
-    const passInput = document.getElementById('password-input');
     if (passInput) {
-      passInput.addEventListener('keypress', (e) => {
-        // 由于不再提供本地账号登录，这里保留空保护
+      passInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') loginAccount();
       });
     }
   </script>

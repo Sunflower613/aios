@@ -181,13 +181,13 @@ func (r *Room) PlayerStand(playerID string) error {
 	return nil
 }
 
-// CheckGameEnd 检查游戏是否结束
+// CheckGameEnd 检查游戏是否结束（仅在从 Playing 首次转为 Ended 时返回 true，防止并发重复结算）
 func (r *Room) CheckGameEnd() bool {
-	r.Lock.RLock()
-	defer r.Lock.RUnlock()
+	r.Lock.Lock()
+	defer r.Lock.Unlock()
 
 	if r.Status != GamePlaying {
-		return true
+		return false
 	}
 
 	// 检查所有玩家是否都结束操作（停牌或爆牌）

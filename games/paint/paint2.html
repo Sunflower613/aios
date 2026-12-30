@@ -486,7 +486,7 @@
 
         function clearCanvas() {
             saveHistory();
-            canvas.innerHTML = '';
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
         }
 
         function updateColorsHud() {
